@@ -1,0 +1,30 @@
+{
+  "foundryvtt-soft-delete": {
+    "Menu": "Media cleanup",
+    "Open": "Browse files",
+    "Hint": "One file at a time. A tiny replacement stays on disk. The original cannot be recovered.",
+    "Modules": "Modules",
+    "Worlds": "Worlds",
+    "Up": "Up one folder",
+    "Refresh": "Refresh",
+    "Filter": "Filter this folder",
+    "Question": "Replace this file permanently?",
+    "Warning": "Every world using this path will see the replacement. Make a backup first. There is no undo.",
+    "Cancel": "Cancel",
+    "Delete": "Overwrite file",
+    "Review": "Review file",
+    "Working": "Checking files…",
+    "GMOnly": "Only a Game Master can use Soft Delete.",
+    "Blocked": "This file or folder is outside the permitted selection.",
+    "ReadError": "Cannot read the selected folder or file. Check access and refresh.",
+    "NotWritable": "This folder is read-only or the selected file is no longer available.",
+    "WrongFormat": "The file header does not match a supported media format.",
+    "AlreadyEmpty": "This file already contains the placeholder.",
+    "Changed": "The file changed or is no longer writable. Refresh before trying again.",
+    "UploadError": "Foundry did not confirm the requested path. Check the original before retrying.",
+    "VerifyError": "The upload finished but its content could not be verified. Check the file on disk.",
+    "Empty": "No eligible media or folders here.",
+    "NoResults": "No matching names.",
+    "Done": "File replaced and verified."
+  }
+}

@@ -1,0 +1,31 @@
+<section class="sd-picker" aria-label="{{localize labels.Menu}}">
+    <div class="sd-browse">
+        <div class="sd-roots">
+            <button type="button" data-root="modules"><i class="fa-solid fa-cubes" aria-hidden="true"></i>{{localize labels.Modules}}</button>
+            <button type="button" data-root="worlds"><i class="fa-solid fa-globe" aria-hidden="true"></i>{{localize labels.Worlds}}</button>
+        </div>
+        <div class="sd-bar">
+            <button type="button" class="sd-back" aria-label="{{localize labels.Up}}" title="{{localize labels.Up}}">
+                <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
+            </button>
+            <bdi class="sd-path" dir="ltr"></bdi>
+            <button type="button" class="sd-refresh" aria-label="{{localize labels.Refresh}}" title="{{localize labels.Refresh}}">
+                <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+            </button>
+        </div>
+        <input type="search" class="sd-search" aria-label="{{localize labels.Filter}}" placeholder="{{localize labels.Filter}}" />
+        <div class="sd-list"></div>
+        <p class="sd-note">{{localize labels.Hint}}</p>
+    </div>
+    <div class="sd-confirm" hidden>
+        <h3>{{localize labels.Question}}</h3>
+        <bdi class="sd-file" dir="ltr"></bdi>
+        <p class="sd-size"></p>
+        <p>{{localize labels.Warning}}</p>
+        <div class="sd-buttons">
+            <button type="button" class="sd-cancel">{{localize labels.Cancel}}</button>
+            <button type="button" class="sd-delete"><i class="fa-solid fa-trash-can" aria-hidden="true"></i>{{localize labels.Delete}}</button>
+        </div>
+    </div>
+    <div class="sd-status" role="status" aria-live="polite"></div>
+</section>

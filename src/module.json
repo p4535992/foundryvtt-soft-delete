@@ -1,0 +1,39 @@
+{
+  "id": "foundryvtt-soft-delete",
+  "title": "Soft Delete",
+  "description": "Reclaim disk space by replacing individual media files in module and world folders with tiny placeholders. GM only. Originals cannot be recovered.",
+  "version": "14.0.0",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14",
+    "maximum": "14"
+  },
+  "authors": [
+    {
+      "name": "p4535992",
+      "url": "https://github.com/p4535992"
+    }
+  ],
+  "esmodules": [
+    "module.js"
+  ],
+  "styles": [
+    "styles/module.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    },
+    {
+      "lang": "it",
+      "name": "Italiano",
+      "path": "lang/it.json"
+    }
+  ],
+  "url": "https://github.com/p4535992/foundryvtt-soft-delete",
+  "license": "https://github.com/p4535992/foundryvtt-soft-delete/blob/main/LICENSE",
+  "readme": "https://github.com/p4535992/foundryvtt-soft-delete/blob/main/README.md",
+  "bugs": "https://github.com/p4535992/foundryvtt-soft-delete/issues"
+}

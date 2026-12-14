@@ -1,0 +1,30 @@
+{
+  "foundryvtt-soft-delete": {
+    "Menu": "Pulizia dei file multimediali",
+    "Open": "Sfoglia file",
+    "Hint": "Un file alla volta. Sul disco resta un piccolo file sostitutivo. Il contenuto originale non è recuperabile.",
+    "Modules": "Moduli",
+    "Worlds": "Mondi",
+    "Up": "Cartella superiore",
+    "Refresh": "Aggiorna",
+    "Filter": "Filtra nella cartella",
+    "Question": "Sostituire definitivamente il file?",
+    "Warning": "La modifica riguarda tutti i mondi che usano questo percorso. Fai prima un backup. L’operazione è irreversibile.",
+    "Cancel": "Annulla",
+    "Delete": "Sovrascrivi file",
+    "Review": "Controlla il file",
+    "Working": "Verifica in corso…",
+    "GMOnly": "Solo il Game Master può usare Soft Delete.",
+    "Blocked": "File o cartella non consentiti.",
+    "ReadError": "Impossibile leggere la cartella o il file. Controlla i permessi e aggiorna.",
+    "NotWritable": "La cartella è in sola lettura o il file selezionato non è più disponibile.",
+    "WrongFormat": "Il contenuto del file non corrisponde a un formato multimediale supportato.",
+    "AlreadyEmpty": "Il file contiene già il sostituto.",
+    "Changed": "Il file è cambiato o non è più scrivibile. Aggiorna prima di riprovare.",
+    "UploadError": "Foundry non ha confermato il percorso richiesto. Verifica l’originale prima di riprovare.",
+    "VerifyError": "Caricamento concluso senza verifica del contenuto. Controlla il file sul disco.",
+    "Empty": "Nessun file multimediale idoneo o cartella.",
+    "NoResults": "Nessun risultato.",
+    "Done": "File sostituito e verificato."
+  }
+}
