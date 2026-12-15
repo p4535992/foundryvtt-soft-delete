@@ -1,6 +1,4 @@
-import { documentBytes, documentKind } from "./documents.js";
-import { PLACEHOLDERS } from "./placeholders.js";
-
+export const SMALL_FILE_LIMIT = 50;
 export const ROOTS = Object.freeze(["modules", "worlds"]);
 
 // Work with decoded, data-relative paths only. Decode server replies per segment,
@@ -43,13 +41,12 @@ export function fileInfo(path) {
   const type = types[ext];
   if (typeof type !== "string" || !type || !CONST.MEDIA_MIME_TYPES.includes(type)) return null;
   const format = aliases.get(ext) ?? ext;
-  const kind = Object.hasOwn(PLACEHOLDERS, format) ? type.split("/")[0] : documentKind(format);
-  return { format, type, kind };
+  return { format, type, kind: type === "application/pdf" ? "pdf" : type.split("/")[0] };
 }
 
-export function placeholder(format) {
-  if (!Object.hasOwn(PLACEHOLDERS, format)) return documentBytes(format);
-  return Uint8Array.from(atob(PLACEHOLDERS[format]), (c) => c.charCodeAt(0));
+// Never upload a zero-length body. All formats use the same one-byte marker.
+export function placeholder() {
+  return Uint8Array.of(0);
 }
 
 export function needsName(path) {
@@ -60,7 +57,6 @@ export function needsName(path) {
 // Reject obvious mislabelled files. These checks read a small prefix only.
 // In particular, never inject or display a selected SVG in the settings window.
 export function matchesHeader(format, bytes) {
-  if (!Object.hasOwn(PLACEHOLDERS, format)) return true;
   const magic = String.fromCharCode(...bytes.slice(0, 256));
   switch (format) {
     case "jpg": return magic.startsWith("\xff\xd8\xff");
@@ -83,6 +79,6 @@ export function matchesHeader(format, bytes) {
     case "webm": return magic.startsWith("\x1a\x45\xdf\xa3") && magic.includes("webm");
     case "m4a":
     case "mp4": return magic.startsWith("ftyp", 4) && /isom|iso[2-9]|mp4[12]|M4[AV]|avc1|dash/.test(magic);
-    default: return false;
+    default: return true;
   }
 }

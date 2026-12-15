@@ -1,12 +1,16 @@
-import { MODULE_ID, translationKey } from "./constants.js";
-import { fileInfo, matchesHeader, nameOf, needsName, parent, placeholder, ROOTS, safePath } from "./media.js";
+import { translationKey } from "./constants.js";
+import { fileInfo, matchesHeader, nameOf, needsName, parent, placeholder, ROOTS, safePath, SMALL_FILE_LIMIT } from "./media.js";
 
 function requireCheck(ok, key = "Blocked") {
   if (!ok) throw new Error(game.i18n.localize(translationKey(key)));
 }
 
+export function isGM() {
+  return game.user?.isGM && game.user.role === CONST.USER_ROLES.GAMEMASTER;
+}
+
 export function requireGM() {
-  requireCheck(game.user?.isGM && game.user.role === CONST.USER_ROLES.GAMEMASTER, "GMOnly");
+  requireCheck(isGM(), "GMOnly");
 }
 
 // Use only the core data source. No picker instance, path input, favorites,
@@ -67,7 +71,7 @@ export async function locate(input) {
 }
 
 function route(path) {
-  requireCheck(safePath(path));
+  requireCheck(safePath(path) && path.split("/").length >= 3);
   const encoded = path.split("/").map(encodeURIComponent).join("/");
   const url = new URL(foundry.utils.getRoute(encoded), window.location.href);
   const pathname = decodeURIComponent(url.pathname);
@@ -92,8 +96,21 @@ async function sample(path) {
     cache: "no-store", mode: "same-origin", redirect: "error", headers: { Range: "bytes=0-4095" },
   });
   requireCheck(response.ok && response.body, "ReadError");
+  const bytes = await readPrefix(response, 4096);
+  const length = bytes.length;
+  const headers = response.headers;
+  const range = headers.get("content-range");
+  const size = response.status === 206
+    ? Number(range?.match(/^bytes 0-\d+\/(\d+)$/i)?.[1])
+    : length < 4096 ? length : contentLength(response);
+  if (response.status === 206) requireCheck(size >= length && length > 0, "ReadError");
+  const stamp = [headers.get("etag"), headers.get("last-modified"), size].join("|");
+  return { bytes, size, stamp };
+}
+
+async function readPrefix(response, limit) {
   const reader = response.body.getReader();
-  const buffer = new Uint8Array(4096);
+  const buffer = new Uint8Array(limit);
   let length = 0;
   try {
     while (length < buffer.length) {
@@ -106,46 +123,59 @@ async function sample(path) {
   } finally {
     await reader.cancel();
   }
-  const headers = response.headers;
-  const range = headers.get("content-range");
-  const size = response.status === 206
-    ? Number(range?.match(/^bytes 0-\d+\/(\d+)$/i)?.[1])
-    : length < buffer.length ? length : Number(headers.get("content-length"));
-  if (response.status === 206) requireCheck(size >= length && length > 0, "ReadError");
-  const stamp = [headers.get("etag"), headers.get("last-modified"), size].join("|");
-  return { bytes: buffer.subarray(0, length), size, stamp };
+  return buffer.subarray(0, length);
 }
 
-// A browser-local hint saves a request for every untouched file. Never use
-// stored paths as input, and show a newly uploaded replacement immediately.
-const hidden = new Set();
-function remember(key, value) {
-  if (value) hidden.add(key);
-  else hidden.delete(key);
-  try {
-    if (value) localStorage.setItem(key, "1");
-    else localStorage.removeItem(key);
-  } catch { /* Session-only fallback when storage is disabled. */ }
+function contentLength(response) {
+  const size = response.headers.get("content-length");
+  const encoding = response.headers.get("content-encoding");
+  if (encoding && encoding !== "identity") return null;
+  return /^\d+$/.test(size) ? Number(size) : null;
 }
 
-export async function visibleFiles(files) {
-  requireGM();
-  const visible = [];
-  for (const path of files) {
-    const info = fileInfo(path);
-    if (!info) continue;
-    const key = MODULE_ID + ":" + route(path);
-    let known = hidden.has(key);
-    try { known ||= localStorage.getItem(key) === "1"; } catch { /* Storage disabled. */ }
-    if (known) {
-      try {
-        if (isReplacement(await sample(path), placeholder(info.format))) continue;
-        remember(key, false);
-      } catch { /* An unreadable file must not disappear from the list. */ }
-    }
-    visible.push(path);
+// Only inspect entries already visible in the user's local picker. No upload
+// rights are needed to measure a file. An unknown size must keep the row visible.
+export async function fileSize(path, signal) {
+  const url = route(path);
+  const options = { cache: "no-store", mode: "same-origin", redirect: "error", signal };
+  const head = await fetch(url, { ...options, method: "HEAD" });
+  if (head.status === 200) {
+    const size = contentLength(head);
+    if (size !== null) return size;
+  } else if (![405, 501].includes(head.status)) return null;
+
+  const response = await fetch(url, { ...options, headers: { Range: "bytes=0-" + (SMALL_FILE_LIMIT - 1) } });
+  if (response.status === 416 && response.headers.get("content-range") === "bytes */0") return 0;
+  if (!response.ok || !response.body) return null;
+  if (response.status === 206) {
+    const range = response.headers.get("content-range");
+    await response.body.cancel();
+    const total = range?.match(/^bytes 0-\d+\/(\d+)$/i)?.[1];
+    return total ? Number(total) : null;
   }
-  return visible;
+  if (response.status !== 200) return null;
+  const prefix = await readPrefix(response, SMALL_FILE_LIMIT);
+  return prefix.length < SMALL_FILE_LIMIT ? prefix.length : null;
+}
+
+// Keep long directories responsive and cancel pending work on navigation.
+export async function measureFiles(entries, signal, report) {
+  let index = 0;
+  async function worker() {
+    while (!signal.aborted && index < entries.length) {
+      const entry = entries[index++];
+      let size = entry.size;
+      if (!Number.isSafeInteger(size) || size < 0) {
+        try {
+          size = await fileSize(entry.path, signal);
+        } catch {
+          size = null;
+        }
+      }
+      if (!signal.aborted && size !== null) report(entry, size);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, entries.length) }, worker));
 }
 
 // A token binds confirmation to one checked path and one observed file.
@@ -157,12 +187,12 @@ export async function prepare(path) {
   const listing = await list(parent(path));
   requireCheck(listing.writable && listing.files.includes(path), "NotWritable");
   const before = await sample(path);
+  const bytes = placeholder();
+  requireCheck(before.bytes.length > bytes.length, "AlreadyEmpty");
   requireCheck(matchesHeader(info.format, before.bytes), "WrongFormat");
-  const bytes = placeholder(info.format);
-  requireCheck(!isReplacement(before, bytes), "AlreadyEmpty");
   const ticket = Object.freeze({
     path, size: before.size, newSize: bytes.length, type: info.type,
-    marker: info.kind === "marker", confirmation: needsName(path) ? nameOf(path) : "",
+    confirmation: needsName(path) ? nameOf(path) : "",
   });
   pending.set(ticket, before);
   return ticket;
@@ -183,7 +213,7 @@ export async function replace(ticket, confirmation = "") {
   const now = await sample(path);
   requireCheck(now.stamp === previous.stamp && equal(now.bytes, previous.bytes), "Changed");
 
-  const bytes = placeholder(info.format);
+  const bytes = placeholder();
   const file = new File([bytes], nameOf(path), { type: info.type });
   requireGM();
   requireCheck(fileInfo(path)?.type === ticket.type);
@@ -196,5 +226,4 @@ export async function replace(ticket, confirmation = "") {
     requireCheck(false, "VerifyError");
   }
   requireCheck(isReplacement(saved, bytes), "VerifyError");
-  remember(MODULE_ID + ":" + route(path), true);
 }

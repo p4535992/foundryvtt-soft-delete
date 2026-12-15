@@ -2,7 +2,7 @@ import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileInfo, safePath, placeholder, matchesHeader } from "../src/scripts/media.js";
-import { list, locate, prepare, replace, visibleFiles } from "../src/scripts/storage.js";
+import { list, locate, prepare, replace } from "../src/scripts/storage.js";
 import { MODULE_ID, MODULE_VERSION } from "../src/scripts/constants.js";
 
 const types = Object.fromEntries(Object.entries({
@@ -19,15 +19,41 @@ Object.assign(types, {
 const gm = { isGM: true, role: 4 };
 const root = "modules/demo/storage";
 const file = root + "/map 1.webp";
-const original = (ext = "webp") => new Uint8Array([...placeholder(ext), 1, 2, 3]);
+// Short media header samples keep the input independent of the replacement.
+const headers = {
+  aac: "//FQQAF//AEYIAf/8VBAAX/8ARggB//xUEABf/wBGCAH//FQQAF//AEYIAc=",
+  apng: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACGFjVEwAAAACAAAAAPONk3AAAAAaZmNUTAAAAA==",
+  avif: "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAGGbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdA==",
+  bmp: "Qk06AAAAAAAAADYAAAAoAAAAAQAAAAEAAAABABgAAAAAAAQAAADEDgAAxA4AAAAAAAAAAAAAAAAAAA==",
+  flac: "ZkxhQwAAACISABIAAAANAAANCsRA8AAACJ1Rbz+oPZd9RMBQ4p5aHzQQhAAADgYAAABmZm1wZWcAAAAA//h5CA==",
+  gif: "R0lGODlhAQABAIEAAAAAAAAAAAAAAAAAACH5BAEAAAAALAAAAAABAAEAAAgEAAEEBAA7",
+  jpg: "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nIA==",
+  m4a: "AAAAHGZ0eXBNNEEgAAACAE00QSBpc29taXNvMgAAAAhmcmVlAAAAGG1kYXQBGCAHARggBwEYIAcBGCAHAAAC1g==",
+  mid: "TVRoZAAAAAYAAAABAGBNVHJrAAAABAD/LwA=",
+  mp3: "SUQzBAAAAAAACgAAAAAAAAAAAAD/+xDEAAPAAAGkAAAAIAAANIAAAARMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVQ==",
+  mp4: "AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQAAABltZGF0AAAADWWIhA3yYoAAtvyddQ==",
+  ogg: "T2dnUwACAAAAAAAAAAAAAAAAAAAAAAIotXIBE09wdXNIZWFkAQE4AYC7AAAAAABPZ2dTAAAAAAAAAAAAAAAAAA==",
+  ogv: "T2dnUwACAAAAAAAAAAAAAAAAAAAAAAIlg9YBKoB0aGVvcmEDAgEAAgACAAAgAAAgAAAAAAAKAAAAAQAAAQAAAQ==",
+  opus: "T2dnUwACAAAAAAAAAAAAAAAAAAAAAAIotXIBE09wdXNIZWFkAQE4AYC7AAAAAABPZ2dTAAAAAAAAAAAAAAAAAA==",
+  png: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGBgAAAABQABeqhXUAAAAABJRQ==",
+  svg: "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxIiBoZWlnaHQ9IjEiLz4=",
+  tiff: "SUkqAAgAAAALAAABBAABAAAAAQAAAAEBBAABAAAAAQAAAAIBAwAEAAAAkgAAAAMBAwABAAAAAQAAAAYBAwABAA==",
+  wav: "UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgA==",
+  webm: "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAGtEU2bdLpNu4tTq4QVSalmUw==",
+  webp: "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==",
+};
+function original(ext = "webp") {
+  const bytes = new Uint8Array(128);
+  bytes.set(Uint8Array.from(atob(headers[ext]), (char) => char.charCodeAt(0)));
+  return bytes;
+}
 const encode = (path) => path.replaceAll(" ", "%20");
-let disk, writes, reads, picker, storage;
+let disk, writes, reads, picker;
 
 beforeEach(() => {
   disk = new Map([[file, original()]]);
   reads = [];
   writes = [];
-  storage = new Map();
   picker = {
     async browse(source, target) {
       assert.equal(source, "data");
@@ -48,9 +74,6 @@ beforeEach(() => {
     game: { user: gm, i18n: { localize: (k) => k, lang: "en" } },
     foundry: { applications: { apps: { FilePicker: picker } }, utils: { getRoute: (p) => "/table/" + p } },
     window: { location: new URL("https://test.invalid/table/game") },
-    localStorage: {
-      getItem: (key) => storage.get(key), setItem: (key, v) => storage.set(key, v), removeItem: (key) => storage.delete(key),
-    },
     fetch: async (url, opts) => {
       assert.equal(opts.redirect, "error");
       assert.equal(opts.mode, "same-origin");
@@ -78,10 +101,24 @@ test("the manifest and source ship only the English locale", () => {
 
 test("registers exactly one restricted settings menu at init", async () => {
   const menus = [];
-  globalThis.Hooks = { once(name, fn) { assert.equal(name, "init"); fn(); } };
+  const hooks = new Map();
+  globalThis.Hooks = {
+    once(name, fn) { assert.equal(name, "init"); fn(); },
+    on(name, fn) { hooks.set(name, fn); },
+  };
   foundry.applications.api = { ApplicationV2: class {}, HandlebarsApplicationMixin: (base) => base };
-  game.settings = { registerMenu: (...args) => menus.push(args) };
+  game.settings = {
+    registerMenu: (...args) => menus.push(args),
+    register(module, key, option) {
+      assert.equal(module, MODULE_ID);
+      assert.equal(key, "hideSmall");
+      assert.equal(option.default, true);
+      assert.equal(option.scope, "world");
+      assert.equal(option.restricted, true);
+    },
+  };
   await import("../src/module.js");
+  assert.deepEqual([...hooks.keys()], ["renderFilePicker", "closeFilePicker"]);
   assert.equal(menus.length, 1);
   assert.equal(menus[0][0], MODULE_ID);
   assert.equal(menus[0][2].restricted, true);
@@ -161,25 +198,25 @@ test("supports both roots, accented names, exact MIME types and tiny replacement
     const path = "worlds/one/Café maps/Media." + ext;
     const { format } = fileInfo(path);
     disk.set(path, original(format));
-    assert.ok(matchesHeader(format, placeholder(format)), format);
+    assert.ok(matchesHeader(format, original(format)), format);
     const ticket = await prepare(path);
-    assert.ok(ticket.newSize < 4096);
+    assert.equal(ticket.newSize, 1);
     await replace(ticket);
     assert.deepEqual(writes.at(-1), [path, type]);
-    assert.deepEqual(disk.get(path), placeholder(format));
+    assert.deepEqual(disk.get(path), Uint8Array.of(0));
     await assert.rejects(replace(ticket));
   }
   await replace(await prepare(file));
   assert.deepEqual(writes.at(-1), [file, "image/webp"]);
-  assert.deepEqual(await visibleFiles([file]), []);
+  assert.deepEqual((await list(root)).files, [file]);
   await assert.rejects(prepare(file), /AlreadyEmpty/);
   disk.set(file, original());
-  assert.deepEqual(await visibleFiles([file]), [file]);
+  assert.deepEqual((await list(root)).files, [file]);
 });
 
-test("overwrite in place and hide only the verified entry in this picker", async () => {
+test("overwrite in place while preserving the original listing and file count", async () => {
   const path = "worlds/demo/uploads/map.webp";
-  disk.set(path, new Uint8Array([...placeholder("webp"), ...new Uint8Array(1024)]));
+  disk.set(path, original());
   const paths = [...disk.keys()];
   const other = disk.get(file).slice();
   const ticket = await prepare(path);
@@ -188,9 +225,8 @@ test("overwrite in place and hide only the verified entry in this picker", async
   assert.deepEqual(writes, [[path, "image/webp"]]);
   assert.deepEqual([...disk.keys()], paths);
   assert.deepEqual(disk.get(file), other);
-  assert.equal(disk.get(path).length, 34);
+  assert.equal(disk.get(path).length, 1);
   assert.deepEqual((await list("worlds/demo/uploads")).files, [path]);
-  assert.deepEqual(await visibleFiles(paths), [file]);
 });
 
 test("never report success for a renamed or ignored upload or server error", async () => {
@@ -200,8 +236,7 @@ test("never report success for a renamed or ignored upload or server error", asy
   await assert.rejects(replace(await prepare(file)), /VerifyError/);
   picker.upload = async () => ({ path: file, error: "Permission denied" });
   await assert.rejects(replace(await prepare(file)), /UploadError/);
-  assert.deepEqual(await visibleFiles([file]), [file]);
-  assert.equal(storage.size, 0);
+  assert.deepEqual((await list(root)).files, [file]);
 });
 
 test("handle a server that returns partial content, with an explicit size", async () => {
@@ -252,33 +287,30 @@ test("reject a rewritten URL aimed at a system, even when it contains an allowed
   assert.deepEqual(writes, []);
 });
 
-test("every supported non-media extension uses the exact server MIME and reversible visibility state", async () => {
+test("all non-media formats use the exact server MIME and a single byte", async () => {
   for (const [ext, type] of Object.entries(types).filter(([, type]) => !/^(audio|video|image)\//.test(type))) {
     const path = "modules/demo/storage/Uploads/Test." + ext.toUpperCase();
     const bytes = new TextEncoder().encode("a previously existing file");
     disk.set(path, bytes);
     const ticket = await prepare(path);
     assert.equal(ticket.type, type);
-    assert.ok(ticket.newSize > 0 && ticket.newSize <= 4096);
+    assert.equal(ticket.newSize, 1);
     await replace(ticket);
     assert.deepEqual(writes.at(-1), [path, type]);
-    assert.deepEqual(disk.get(path), placeholder(fileInfo(path).format));
-    assert.deepEqual(await visibleFiles([path]), []);
+    assert.deepEqual(disk.get(path), Uint8Array.of(0));
+    assert.ok((await list("modules/demo/storage/Uploads")).files.includes(path));
     disk.set(path, bytes);
-    assert.deepEqual(await visibleFiles([path]), [path]);
+    assert.equal((await prepare(path)).size, bytes.length);
   }
 });
 
-test("data, PDF and 3D replacements have the expected structure", () => {
-  const decode = (format) => new TextDecoder().decode(placeholder(format));
-  assert.deepEqual(JSON.parse(decode("json")), {});
-  assert.equal(decode("xml").trim(), "<empty/>");
-  const pdf = decode("pdf");
-  assert.ok(pdf.startsWith("%PDF-1.4"));
-  assert.equal(pdf.indexOf("xref"), Number(pdf.match(/startxref\n(\d+)/)[1]));
-  const glb = placeholder("glb");
-  assert.equal(new DataView(glb.buffer).getUint32(8, true), glb.length);
-  assert.deepEqual(JSON.parse(new TextDecoder().decode(glb.slice(20))), JSON.parse(decode("gltf")));
+test("the marker is always a single zero byte and never expands an empty file", async () => {
+  assert.deepEqual(placeholder(), Uint8Array.of(0));
+  for (const previous of [new Uint8Array(0), Uint8Array.of(0), Uint8Array.of(255)]) {
+    disk.set(file, previous);
+    await assert.rejects(prepare(file), /AlreadyEmpty/);
+  }
+  assert.deepEqual(writes, []);
 });
 
 test("a future uploadable extension is eligible only when Foundry also allows overwrites", async () => {
@@ -290,7 +322,7 @@ test("a future uploadable extension is eligible only when Foundry also allows ov
   await assert.rejects(prepare(path), /Blocked/);
   CONST.MEDIA_MIME_TYPES.push("application/x-test");
   const ticket = await prepare(path);
-  assert.equal(ticket.marker, true);
+  assert.equal(ticket.newSize, 1);
   await replace(ticket);
   assert.deepEqual(writes, [[path, "application/x-test"]]);
   assert.deepEqual(disk.get(path), Uint8Array.of(0));

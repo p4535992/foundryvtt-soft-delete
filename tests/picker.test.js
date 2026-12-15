@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { placeholder } from "../src/scripts/media.js";
 
 const template = readFileSync("src/templates/module-settings.hbs", "utf8");
 
@@ -13,6 +12,7 @@ class Element {
   setAttribute() {}
   removeAttribute() {}
   replaceChildren(...items) { this.children = items; }
+  get lastElementChild() { return this.children.at(-1); }
   get childElementCount() { return this.children.length; }
   append(...items) { this.children.push(...items); }
   cloneNode() { return new Element(); }
@@ -38,7 +38,7 @@ test("English picker navigation, attachment lookup and confirmations", async () 
   const strings = JSON.parse(readFileSync("src/lang/en.json", "utf8"));
   const localize = (key) => key.split(".").reduce((o, k) => o[k], strings);
   const files = new Map([
-    ["modules/demo/clip.webp", new Uint8Array([...placeholder("webp"), 0])],
+    ["modules/demo/clip.webp", new TextEncoder().encode("RIFF1234WEBP" + "a".repeat(75))],
     ["modules/demo/module.json", '{"id":"demo"}'],
     ["worlds/demo/chat/one note.pdf", "%PDF-1.4 example document"],
     ["worlds/demo/chat/one note.pdf.bak", "backup"],
@@ -118,15 +118,18 @@ test("English picker navigation, attachment lookup and confirmations", async () 
   await rows()[0].click();
   assert.equal(get("file").textContent, "worlds/demo/chat/one note.pdf");
   assert.equal(get("sensitive").hidden, true);
-  assert.equal(get("marker").hidden, true);
+  assert.equal(get("size").textContent, "application/pdf · 25 B → 1 B");
   await Promise.all([get("delete").click(), get("delete").click()]);
   assert.deepEqual(writes, ["modules/demo/module.json", "worlds/demo/chat/one note.pdf"]);
 
   await get("refresh").click();
-  assert.equal(rows().length, 2);
+  assert.equal(rows().length, 3);
+  assert.ok(rows()[2].disabled);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(rows()[1].children[1].children[0].textContent, "1 B");
   assert.ok(rows()[1].disabled);
   await rows()[0].click();
-  assert.equal(get("marker").hidden, false);
+  assert.ok(get("size").textContent.endsWith("→ 1 B"));
   await get("cancel").click();
   get("link").value = "systems/dnd5e/module.json";
   await get("go").click();

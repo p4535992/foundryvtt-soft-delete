@@ -8,7 +8,7 @@ export const MODULE_ID = "foundryvtt-soft-delete";
 /** Display name used in application windows. */
 export const MODULE_TITLE = "Soft Delete";
 /** Source version validated against the manifest. */
-export const MODULE_VERSION = "14.1.1";
+export const MODULE_VERSION = "14.2.0";
 /** Base path for resources served by this module. */
 export const MODULE_PATH = `modules/${MODULE_ID}`;
 

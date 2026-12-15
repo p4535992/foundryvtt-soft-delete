@@ -1,6 +1,7 @@
 import { MODULE_ID, MODULE_PATH, MODULE_TITLE, translationKey } from "../constants.js";
-import { fileInfo, nameOf, parent, ROOTS } from "../media.js";
-import { list, locate, prepare, replace, requireGM, visibleFiles } from "../storage.js";
+import { fileInfo, nameOf, parent, ROOTS, SMALL_FILE_LIMIT } from "../media.js";
+import { list, locate, measureFiles, prepare, replace, requireGM } from "../storage.js";
+import { refreshReplacement } from "./native-picker.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const t = (key) => game.i18n.localize(translationKey(key));
@@ -22,6 +23,7 @@ export class ModuleSettingsApplication extends HandlebarsApplicationMixin(Applic
   #entries = [];
   #ticket = null;
   #busy = false;
+  #scan;
 
   async _prepareContext(options) {
     requireGM();
@@ -91,6 +93,8 @@ export class ModuleSettingsApplication extends HandlebarsApplicationMixin(Applic
   }
 
   async #load(folder, match, listing) {
+    this.#scan?.abort();
+    this.#scan = new AbortController();
     this.#folder = folder;
     this.#entries = [];
     this.#get("link").value = "";
@@ -102,19 +106,41 @@ export class ModuleSettingsApplication extends HandlebarsApplicationMixin(Applic
     });
     this.#get("list").replaceChildren();
     const { folders, files, unsupported, writable } = listing ?? await list(folder);
-    const visible = await visibleFiles(files);
     this.#entries = [
       ...folders.map((path) => ({ path, icon: "folder", folder: true })),
-      ...visible.map((path) => {
+      ...files.map((path) => {
         const { kind } = fileInfo(path);
         const icon = ["image", "audio", "video", "pdf"].includes(kind) ? "file-" + kind : "file";
         return { path, icon, disabled: !writable };
       }),
       ...unsupported.map((path) => ({ path, icon: "file", disabled: true, unsupported: true })),
     ];
-    this.#get("note").textContent = t(!writable ? "NotWritable" : unsupported.length ? "Unsupported" : "Hint");
+    this.#get("note").textContent = t("ShowAll") + (writable && !unsupported.length ? "" :
+      " " + t(!writable ? "NotWritable" : "Unsupported"));
     this.#draw(match);
-    if (match && files.includes(match) && !visible.includes(match)) throw new Error(t("AlreadyEmpty"));
+    const entries = this.#entries.filter((entry) => !entry.folder);
+    void measureFiles(entries, this.#scan.signal, (entry, size) => {
+      if (entry.verified) return;
+      entry.size = size;
+      this.#badge(entry);
+    });
+  }
+
+  async _onClose(options) {
+    this.#scan?.abort();
+    await super._onClose(options);
+  }
+
+  #badge(entry) {
+    if (!entry.badge || entry.size == null || entry.size >= SMALL_FILE_LIMIT) return;
+    entry.badge.textContent = entry.size + " B";
+    entry.badge.hidden = false;
+    if (entry.size <= 1) {
+      entry.button.disabled = true;
+      entry.button.title = t("AlreadyEmpty");
+      entry.button.setAttribute("aria-label", nameOf(entry.path) + " " + t("AlreadyEmpty"));
+      entry.button.lastElementChild.className = "fa-solid fa-lock";
+    }
   }
 
   #draw(exact) {
@@ -140,6 +166,13 @@ export class ModuleSettingsApplication extends HandlebarsApplicationMixin(Applic
       const action = icon.cloneNode();
       action.className = "fa-solid fa-" + (entry.folder ? "chevron-right" : entry.disabled ? "lock" : "trash-can");
       button.append(icon, label, action);
+      if (!entry.folder) {
+        entry.badge = document.createElement("small");
+        entry.badge.hidden = true;
+        label.append(entry.badge);
+        entry.button = button;
+        this.#badge(entry);
+      }
       if (!entry.disabled) {
         button.onclick = () => this.#run(() => entry.folder ? this.#load(entry.path) : this.#review(entry.path));
       }
@@ -158,7 +191,6 @@ export class ModuleSettingsApplication extends HandlebarsApplicationMixin(Applic
     this.#get("file").textContent = ticket.path;
     const size = (n) => n ? n.toLocaleString(game.i18n.lang) + " B" : "?";
     this.#get("size").textContent = ticket.type + " · " + size(ticket.size) + " → " + size(ticket.newSize);
-    this.#get("marker").hidden = !ticket.marker;
     this.#get("sensitive").hidden = !ticket.confirmation;
     this.#get("filename").value = "";
     this.#get("filename").placeholder = ticket.confirmation;
@@ -181,8 +213,13 @@ export class ModuleSettingsApplication extends HandlebarsApplicationMixin(Applic
     if (ticket.confirmation && name !== ticket.confirmation) throw new Error(t("ConfirmName"));
     this.#cancel();
     await replace(ticket, name);
-    this.#entries = this.#entries.filter((entry) => entry.path !== ticket.path);
-    this.#draw();
+    const entry = this.#entries.find((e) => e.path === ticket.path);
+    if (entry) {
+      entry.size = ticket.newSize;
+      entry.verified = true;
+      this.#badge(entry);
+    }
+    refreshReplacement(ticket.path);
     ui.notifications.info(t("Done"));
   }
 }

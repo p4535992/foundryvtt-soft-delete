@@ -1,7 +1,7 @@
 {
   "name": "foundryvtt-soft-delete",
-  "version": "14.1.1",
-  "description": "Game Masters can reclaim disk space by replacing individual files in module and world folders with tiny placeholders. The original contents are permanently overwritten.",
+  "version": "14.2.0",
+  "description": "Game Masters can permanently overwrite files with one byte from the standard File Picker. Module settings show all entries, including files under 50 bytes.",
   "private": true,
   "type": "module",
   "main": "src/module.js",
