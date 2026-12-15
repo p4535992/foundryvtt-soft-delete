@@ -1,11 +1,11 @@
 import test, { afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { translations } from "./translations.js";
 import { registerNativePicker } from "../src/scripts/applications/native-picker.js";
 import { fileSize, measureFiles } from "../src/scripts/storage.js";
 import { MODULE_ID } from "../src/scripts/constants.js";
 
-const english = JSON.parse(readFileSync("src/lang/en.json", "utf8"))[MODULE_ID];
+const english = translations[MODULE_ID];
 const folder = "worlds/test/uploads";
 const file = folder + "/notes 1.txt";
 const encoded = (path) => path.replaceAll(" ", "%20");
@@ -19,7 +19,7 @@ class Row {
     this.classList = {
       add: (key) => this.classes.add(key),
       remove: (...keys) => keys.forEach((key) => this.classes.delete(key)),
-      toggle: (key, flag) => flag ? this.classes.add(key) : this.classes.delete(key),
+      toggle: (key, flag) => (flag ? this.classes.add(key) : this.classes.delete(key)),
     };
     this.buttons = [];
     this.ownerDocument = {
@@ -27,32 +27,58 @@ class Row {
         assert.ok(["button", "input", "div", "output"].includes(tag));
         const button = {
           children: [],
-          append(...nodes) { this.children.push(...nodes); },
-          setAttribute(key, value) { this[key] = value; },
-          addEventListener(type, cb) { this[type] = cb; },
-          remove: () => { this.buttons = this.buttons.filter((value) => value !== button); },
+          append(...nodes) {
+            this.children.push(...nodes);
+          },
+          setAttribute(key, value) {
+            this[key] = value;
+          },
+          addEventListener(type, cb) {
+            this[type] = cb;
+          },
+          remove: () => {
+            this.buttons = this.buttons.filter((value) => value !== button);
+          },
         };
         return button;
       },
     };
   }
-  closest() { return this; }
-  matches() { return this.directory ?? false; }
-  append(button, box) { this.buttons.push(button); this.box = box; }
-  before(bar) { this.bar = bar; }
+  closest() {
+    return this;
+  }
+  matches() {
+    return this.directory ?? false;
+  }
+  append(button, box) {
+    this.buttons.push(button);
+    this.box = box;
+  }
+  before(bar) {
+    this.bar = bar;
+  }
   select() {
     assert.equal(this.box.type, "checkbox");
     assert.ok(!this.box.disabled);
     this.box.checked = true;
     this.box.onchange({ stopPropagation() {} });
   }
-  get hidden() { return this.classes.has("soft-delete-hidden"); }
+  get hidden() {
+    return this.classes.has("soft-delete-hidden");
+  }
   async trash() {
     const button = this.buttons[0];
     assert.equal(button.type, "button");
     let prevented = false;
     let stopped = false;
-    await button.click({ preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } });
+    await button.click({
+      preventDefault() {
+        prevented = true;
+      },
+      stopPropagation() {
+        stopped = true;
+      },
+    });
     assert.ok(prevented && stopped);
   }
 }
@@ -71,15 +97,28 @@ beforeEach(() => {
   nextAnswer = "cancel";
   enabled = true;
   app = { activeSource: "data", target: folder, canUpload: true };
-  viewport = { rows: [new Row(file)], querySelectorAll() { return this.rows; } };
+  viewport = {
+    rows: [new Row(file)],
+    querySelectorAll() {
+      return this.rows;
+    },
+  };
   hooks = {};
   Object.assign(globalThis, {
-    Hooks: { on(key, cb) { hooks[key] = cb; } },
+    Hooks: {
+      on(key, cb) {
+        hooks[key] = cb;
+      },
+    },
     game: {
       user: { isGM: true, role: 4 },
       i18n: { lang: "en", localize: (key) => english[key.split(".").at(-1)] },
       settings: {
-        register(id, key, option) { assert.equal(id, MODULE_ID); assert.equal(key, "hideSmall"); setting = option; },
+        register(id, key, option) {
+          assert.equal(id, MODULE_ID);
+          assert.equal(key, "hideSmall");
+          setting = option;
+        },
         get: () => enabled,
       },
     },
@@ -93,30 +132,36 @@ beforeEach(() => {
     foundry: {
       utils: { getRoute: (path) => "/prefix/" + path },
       applications: {
-        api: { DialogV2: { wait: async (config) => {
-          dialogs.push(config);
-          assert.equal(config.buttons[0].action, "cancel");
-          assert.equal(config.buttons[0].default, true);
-          assert.equal(config.modal, true);
-          if (typeof nextAnswer === "function") return nextAnswer(config);
-          if (!nextAnswer || nextAnswer === "cancel") return nextAnswer;
-          const elements = { confirmFile: { value: nextAnswer } };
-          return config.buttons[1].callback({}, { form: { elements } });
-        } } },
-        apps: { FilePicker: {
-          async browse(source, target) {
-            assert.equal(source, "data");
-            return { target, files: [...files.keys()].map(encoded), dirs: [] };
+        api: {
+          DialogV2: {
+            wait: async (config) => {
+              dialogs.push(config);
+              assert.equal(config.buttons[0].action, "cancel");
+              assert.equal(config.buttons[0].default, true);
+              assert.equal(config.modal, true);
+              if (typeof nextAnswer === "function") return nextAnswer(config);
+              if (!nextAnswer || nextAnswer === "cancel") return nextAnswer;
+              const elements = { confirmFile: { value: nextAnswer } };
+              return config.buttons[1].callback({}, { form: { elements } });
+            },
           },
-          async upload(source, target, data) {
-            assert.equal(source, "data");
-            const path = target + "/" + data.name;
-            const bytes = new Uint8Array(await data.arrayBuffer());
-            files.set(path, bytes);
-            writes.push([path, bytes]);
-            return { path: encoded(path) };
+        },
+        apps: {
+          FilePicker: {
+            async browse(source, target) {
+              assert.equal(source, "data");
+              return { target, files: [...files.keys()].map(encoded), dirs: [] };
+            },
+            async upload(source, target, data) {
+              assert.equal(source, "data");
+              const path = target + "/" + data.name;
+              const bytes = new Uint8Array(await data.arrayBuffer());
+              files.set(path, bytes);
+              writes.push([path, bytes]);
+              return { path: encoded(path) };
+            },
           },
-        } },
+        },
       },
     },
     fetch: async (url, opts) => {
@@ -138,7 +183,10 @@ test("native picker hides 0–49 bytes, including ordinary small files, and neve
   files = new Map(sizes.map((n) => [folder + "/file-" + n + ".txt", new Uint8Array(n)]));
   viewport.rows = [...files.keys()].map((path) => new Row(path));
   await render();
-  assert.deepEqual(viewport.rows.map((r) => r.hidden), sizes.map((n) => n < 50));
+  assert.deepEqual(
+    viewport.rows.map((r) => r.hidden),
+    sizes.map((n) => n < 50),
+  );
   assert.deepEqual(writes, []);
   enabled = false;
   setting.onChange();
@@ -146,12 +194,15 @@ test("native picker hides 0–49 bytes, including ordinary small files, and neve
   enabled = true;
   setting.onChange();
   await tick();
-  assert.deepEqual(viewport.rows.map((r) => r.hidden), sizes.map((n) => n < 50));
+  assert.deepEqual(
+    viewport.rows.map((r) => r.hidden),
+    sizes.map((n) => n < 50),
+  );
 });
 
 test("cancel, close and confirmation are separate; deletion preserves the path and re-upload brings it back", async () => {
   const row = viewport.rows[0];
-  const upload = foundry.applications.apps.FilePicker.upload;
+  const upload = globalThis.foundry.applications.apps.FilePicker.upload;
   await render();
   await render();
   assert.equal(row.buttons.length, 1);
@@ -167,7 +218,7 @@ test("cancel, close and confirmation are separate; deletion preserves the path a
   await Promise.all([row.trash(), row.trash()]);
   assert.deepEqual(writes, [[file, Uint8Array.of(0)]]);
   assert.ok(row.hidden);
-  assert.equal(foundry.applications.apps.FilePicker.upload, upload);
+  assert.equal(globalThis.foundry.applications.apps.FilePicker.upload, upload);
   assert.deepEqual(app.results.files, [encoded(file)]);
   await upload("data", folder, new File([new Uint8Array(50)], "notes 1.txt", { type: "text/plain" }));
   await render();
@@ -191,12 +242,12 @@ test("a real re-upload below the threshold is still hidden without being altered
 });
 
 test("GM check, read-only context and type restrictions also apply to native buttons", async () => {
-  game.user = { isGM: false, role: 1 };
+  globalThis.game.user = { isGM: false, role: 1 };
   files.set(file, new Uint8Array(32));
   await render();
   assert.ok(viewport.rows[0].hidden);
   assert.equal(viewport.rows[0].buttons.length, 0);
-  game.user = { isGM: true, role: 4 };
+  globalThis.game.user = { isGM: true, role: 4 };
   await render({ canUpload: false });
   assert.equal(viewport.rows[0].buttons.length, 0);
   const unsupported = folder + "/manual.unknown";
@@ -219,7 +270,9 @@ test("ignore folder pickers, directories, other sources, system paths and entrie
     await render();
   }
   app.target = folder;
-  viewport.rows = ["systems/demo/a.txt", "modules/other/note.txt", folder + "/../test.txt", folder + "/ghost.txt"].map((p) => new Row(p));
+  viewport.rows = ["systems/demo/a.txt", "modules/other/note.txt", folder + "/../test.txt", folder + "/ghost.txt"].map(
+    (p) => new Row(p),
+  );
   viewport.rows.push(Object.assign(new Row(file), { directory: true }));
   await render();
   assert.deepEqual(reads, []);
@@ -244,14 +297,17 @@ test("native confirmation protects package manifests", async () => {
 
 test("closing the picker during the prompt cancels the write", async () => {
   await render();
-  nextAnswer = () => { hooks.closeFilePicker(app); return { confirmed: true, name: "" }; };
+  nextAnswer = () => {
+    hooks.closeFilePicker(app);
+    return { confirmed: true, name: "" };
+  };
   await viewport.rows[0].trash();
   assert.equal(writes.length, 0);
   assert.equal(viewport.rows[0].buttons.length, 0);
 });
 
 test("failed verification does not hide a file", async () => {
-  foundry.applications.apps.FilePicker.upload = async () => ({ path: file });
+  globalThis.foundry.applications.apps.FilePicker.upload = async () => ({ path: file });
   await render();
   nextAnswer = "confirm";
   await viewport.rows[0].trash();
@@ -264,7 +320,9 @@ test("a delayed size result cannot hide a new directory's rows", async () => {
   let signal;
   globalThis.fetch = (_, opts) => {
     signal = opts.signal;
-    return new Promise((resolve) => { release = resolve; });
+    return new Promise((resolve) => {
+      release = resolve;
+    });
   };
   const measuring = render();
   app.target = "systems/demo";
@@ -287,20 +345,28 @@ test("use a bounded Range fallback and keep uncertain sizes visible", async () =
   assert.equal(await fileSize(file), 30);
   globalThis.fetch = async () => new Response(null, { status: 403 });
   assert.equal(await fileSize(file), null);
-  globalThis.fetch = async () => { throw Error("offline"); };
+  globalThis.fetch = async () => {
+    throw Error("offline");
+  };
   await render();
   assert.equal(viewport.rows[0].hidden, false);
 });
 
 test("large lists never start more than four simultaneous probes per scan", async () => {
-  let count = 0, peak = 0, done = 0;
+  let count = 0,
+    peak = 0,
+    done = 0;
   globalThis.fetch = async () => {
     peak = Math.max(peak, ++count);
     await tick();
     count--;
     return new Response(null, { headers: { "content-length": "50" } });
   };
-  await measureFiles(Array.from({ length: 60 }, () => ({ path: file })), new AbortController().signal, () => done++);
+  await measureFiles(
+    Array.from({ length: 60 }, () => ({ path: file })),
+    new AbortController().signal,
+    () => done++,
+  );
   assert.equal(peak, 4);
   assert.equal(done, 60);
 });
@@ -308,7 +374,7 @@ test("large lists never start more than four simultaneous probes per scan", asyn
 test("the normal upload handler is unchanged and a verified overwrite updates every open view", async () => {
   const otherApp = { ...app };
   const duplicate = new Row(file);
-  const originalUpload = foundry.applications.apps.FilePicker.upload;
+  const originalUpload = globalThis.foundry.applications.apps.FilePicker.upload;
   await render();
   await hooks.renderFilePicker(otherApp, { querySelectorAll: () => [duplicate] }, { files: [{ path: encoded(file) }] });
   try {
@@ -316,7 +382,7 @@ test("the normal upload handler is unchanged and a verified overwrite updates ev
     nextAnswer = "confirm";
     await viewport.rows[0].trash();
     assert.equal(duplicate.hidden, true);
-    assert.equal(foundry.applications.apps.FilePicker.upload, originalUpload);
+    assert.equal(globalThis.foundry.applications.apps.FilePicker.upload, originalUpload);
     assert.deepEqual(writes, [[file, Uint8Array.of(0)]]);
   } finally {
     hooks.closeFilePicker(otherApp);
@@ -335,11 +401,17 @@ test("disabling the size filter keeps the one-byte entry in the standard picker"
 
 test("abort a pending confirmation if the source, upload permission or target changes", async () => {
   await render();
-  nextAnswer = () => { app.canUpload = false; return { confirmed: true, name: "" }; };
+  nextAnswer = () => {
+    app.canUpload = false;
+    return { confirmed: true, name: "" };
+  };
   await viewport.rows[0].trash();
   assert.equal(writes.length, 0);
   app.canUpload = true;
-  nextAnswer = () => { app.target = "systems/demo"; return { confirmed: true, name: "" }; };
+  nextAnswer = () => {
+    app.target = "systems/demo";
+    return { confirmed: true, name: "" };
+  };
   await viewport.rows[0].trash();
   assert.equal(writes.length, 0);
 });
@@ -381,7 +453,10 @@ test("a single confirmation covers the selected files and cancellation preserves
   nextAnswer = "confirm";
   await remove.onclick();
   assert.equal(dialogs.length, 2);
-  assert.deepEqual(writes, [[file, Uint8Array.of(0)], [other, Uint8Array.of(0)]]);
+  assert.deepEqual(writes, [
+    [file, Uint8Array.of(0)],
+    [other, Uint8Array.of(0)],
+  ]);
   assert.ok(viewport.rows.every((row) => row.hidden && row.box.disabled && !row.box.checked));
   assert.ok(remove.disabled);
 });
@@ -437,7 +512,12 @@ test("move selection reuses a hidden marker but requires consent for the real de
     const final = dialogs.at(-1);
     assert.ok([a, b, file, other, english.Reuse, english.Approved].every((label) => final.content.includes(label)));
     assert.ok(!final.content.includes('name="overwrite'));
-    assert.deepEqual(writes, [[a, savedA], [file, Uint8Array.of(0)], [b, savedB], [other, Uint8Array.of(0)]]);
+    assert.deepEqual(writes, [
+      [a, savedA],
+      [file, Uint8Array.of(0)],
+      [b, savedB],
+      [other, Uint8Array.of(0)],
+    ]);
     assert.ok(viewport.rows.every((row) => row.hidden));
     assert.equal(existing.hidden, false);
     assert.equal(existing.box.disabled, false);
@@ -483,8 +563,8 @@ test("a partial batch reports the count and stops at the failed file", async () 
   viewport.rows.push(new Row(last));
   await render();
   const { remove } = selectAll();
-  const upload = foundry.applications.apps.FilePicker.upload;
-  foundry.applications.apps.FilePicker.upload = async (...args) => {
+  const upload = globalThis.foundry.applications.apps.FilePicker.upload;
+  globalThis.foundry.applications.apps.FilePicker.upload = async (...args) => {
     if (args[2].name === "second.txt") return { error: "access" };
     return upload(...args);
   };
@@ -492,7 +572,10 @@ test("a partial batch reports the count and stops at the failed file", async () 
   await remove.onclick();
   assert.deepEqual(writes, [[file, Uint8Array.of(0)]]);
   assert.ok(errors[0].includes("1/3") && errors[0].includes(other));
-  assert.deepEqual(viewport.rows.map((row) => row.hidden), [true, false, false]);
+  assert.deepEqual(
+    viewport.rows.map((row) => row.hidden),
+    [true, false, false],
+  );
   assert.equal(remove.textContent, "Delete selected (2)");
 });
 

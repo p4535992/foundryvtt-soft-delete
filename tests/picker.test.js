@@ -2,7 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const template = readFileSync("src/templates/module-settings.hbs", "utf8");
+import { translations as strings } from "./translations.js";
+import { MODULE_ID } from "../src/scripts/constants.js";
+
+const template = readFileSync("src/templates/file-cleanup.hbs", "utf8");
 
 // Model the elements used by the settings controller, without a browser or host.
 class Element {
@@ -10,33 +13,50 @@ class Element {
   value = "";
   classList = { add() {}, remove() {} };
   setAttribute() {}
-  addEventListener(type, cb) { this[type] = cb; }
+  addEventListener(type, cb) {
+    this[type] = cb;
+  }
   removeAttribute() {}
-  replaceChildren(...items) { this.children = items; }
-  get lastElementChild() { return this.children.at(-1); }
-  get childElementCount() { return this.children.length; }
-  append(...items) { this.children.push(...items); }
-  cloneNode() { return new Element(); }
-  focus() { document.activeElement = this; }
-  click() { if (!this.disabled) return this.onclick(); }
+  replaceChildren(...items) {
+    this.children = items;
+  }
+  get lastElementChild() {
+    return this.children.at(-1);
+  }
+  get childElementCount() {
+    return this.children.length;
+  }
+  append(...items) {
+    this.children.push(...items);
+  }
+  cloneNode() {
+    return new Element();
+  }
+  focus() {
+    globalThis.document.activeElement = this;
+  }
+  click() {
+    if (!this.disabled) return this.onclick();
+  }
 }
 
 class Application {
   constructor() {
     const nodes = new Map([...template.matchAll(/class="(sd-\w+)"/g)].map(([, cls]) => ["." + cls, new Element()]));
     const roots = [...template.matchAll(/data-root="(\w+)"/g)].map(([, root]) =>
-      Object.assign(new Element(), { dataset: { root } })
+      Object.assign(new Element(), { dataset: { root } }),
     );
     this.element = nodes.get(".sd-picker");
     this.element.querySelector = (selector) => nodes.get(selector);
-    this.element.querySelectorAll = (selector) => selector === "[data-root]" ? roots : [];
+    this.element.querySelectorAll = (selector) => (selector === "[data-root]" ? roots : []);
   }
-  async _prepareContext() { return {}; }
+  async _prepareContext() {
+    return {};
+  }
   async _onRender() {}
 }
 
 test("English picker navigation, attachment lookup and confirmations", async () => {
-  const strings = JSON.parse(readFileSync("src/lang/en.json", "utf8"));
   const localize = (key) => key.split(".").reduce((o, k) => o[k], strings);
   const files = new Map([
     ["modules/demo/clip.webp", new TextEncoder().encode("RIFF1234WEBP" + "a".repeat(75))],
@@ -49,13 +69,15 @@ test("English picker navigation, attachment lookup and confirmations", async () 
   const messages = [];
   const dialogs = [];
   let answer = null;
-  const DialogV2 = { async wait(config) {
-    dialogs.push(config);
-    assert.ok(config.modal && config.buttons[0].default);
-    if (answer === null) return null;
-    const elements = { confirmFile: { value: answer } };
-    return config.buttons[1].callback({}, { form: { elements } });
-  } };
+  const DialogV2 = {
+    async wait(config) {
+      dialogs.push(config);
+      assert.ok(config.modal && config.buttons[0].default);
+      if (answer === null) return null;
+      const elements = { confirmFile: { value: answer } };
+      return config.buttons[1].callback({}, { form: { elements } });
+    },
+  };
   const types = { pdf: "application/pdf", webp: "image/webp", json: "application/json", woff2: "font/woff2" };
   const FilePicker = {
     async browse(source, target) {
@@ -93,8 +115,8 @@ test("English picker navigation, attachment lookup and confirmations", async () 
     },
   });
 
-  const { ModuleSettingsApplication } = await import("../src/scripts/applications/module-settings.js");
-  const app = new ModuleSettingsApplication();
+  const { FileCleanupApplication } = await import("../src/scripts/applications/file-cleanup.js");
+  const app = new FileCleanupApplication();
   const context = await app._prepareContext({});
   for (const [, key] of template.matchAll(/\{\{localize labels\.(\w+)\}\}/g)) assert.ok(localize(context.labels[key]));
   await app._onRender(context, {});
@@ -111,7 +133,7 @@ test("English picker navigation, attachment lookup and confirmations", async () 
   answer = "wrong";
   await rows()[1].click();
   assert.match(dialogs.at(-1).content, /name="confirmFile"/);
-  assert.equal(get("status").textContent, strings["foundryvtt-soft-delete"].ConfirmName);
+  assert.equal(get("status").textContent, strings[MODULE_ID].ConfirmName);
   assert.equal(writes.length, 0);
   answer = "module.json";
   await rows()[1].click();
@@ -145,17 +167,19 @@ test("English picker navigation, attachment lookup and confirmations", async () 
   assert.ok(dialogs.at(-1).content.includes("→ 1 B"));
   get("link").value = "systems/dnd5e/module.json";
   await get("go").click();
-  assert.equal(get("status").textContent, strings["foundryvtt-soft-delete"].InvalidLink);
+  assert.equal(get("status").textContent, strings[MODULE_ID].InvalidLink);
   assert.equal(messages.length, 2);
   assert.equal(writes.length, 2);
 });
 
 test("the settings picker can move a small file across roots using only listed folders", async () => {
-  const strings = JSON.parse(readFileSync("src/lang/en.json", "utf8"));
   const localize = (key) => key.split(".").reduce((o, k) => o[k], strings);
   const from = "modules/demo/note.txt";
   const to = "worlds/test/cache/note.txt";
-  const disk = new Map([[from, Uint8Array.of(7, 8, 9)], [to, Uint8Array.of(0)]]);
+  const disk = new Map([
+    [from, Uint8Array.of(7, 8, 9)],
+    [to, Uint8Array.of(0)],
+  ]);
   const dirs = ["modules/demo", "worlds/test", "worlds/test/cache", "systems/demo", "worlds/test/systems"];
   const steps = ["worlds", "worlds/test", "worlds/test/cache"];
   const writes = [];
@@ -172,28 +196,34 @@ test("the settings picker can move a small file across roots using only listed f
       return { path };
     },
   };
-  const DialogV2 = { async wait(config) {
-    assert.ok(!config.content.includes("systems"));
-    assert.ok(config.buttons[0].default);
-    const action = (name) => config.buttons.find((button) => button.action === name);
-    if (action("move")) {
-      assert.ok(config.content.includes(to) && config.content.includes(from));
-      assert.ok(config.content.includes(strings["foundryvtt-soft-delete"].SmallCopy));
-      assert.ok(!config.content.includes('name="overwrite'));
-      return action("move").callback({}, { form: { elements: {} } });
-    }
-    if (!steps.length) return action("choose").callback();
-    const options = [...config.content.matchAll(/<option value="(\d+)">([^<]+)\/<\/option>/g)];
-    const next = steps.shift();
-    const selectedIndex = options.findIndex(([, , path]) => path === next);
-    assert.ok(selectedIndex >= 0);
-    return action("open").callback({}, { form: { elements: { folder: { selectedIndex } } } });
-  } };
+  const DialogV2 = {
+    async wait(config) {
+      assert.ok(!config.content.includes("systems"));
+      assert.ok(config.buttons[0].default);
+      const action = (name) => config.buttons.find((button) => button.action === name);
+      if (action("move")) {
+        assert.ok(config.content.includes(to) && config.content.includes(from));
+        assert.ok(config.content.includes(strings[MODULE_ID].SmallCopy));
+        assert.ok(!config.content.includes('name="overwrite'));
+        return action("move").callback({}, { form: { elements: {} } });
+      }
+      if (!steps.length) return action("choose").callback();
+      const options = [...config.content.matchAll(/<option value="(\d+)">([^<]+)\/<\/option>/g)];
+      const next = steps.shift();
+      const selectedIndex = options.findIndex(([, , path]) => path === next);
+      assert.ok(selectedIndex >= 0);
+      return action("open").callback({}, { form: { elements: { folder: { selectedIndex } } } });
+    },
+  };
   Object.assign(globalThis, {
     game: { user: { role: 4, isGM: true }, i18n: { lang: "en", localize } },
     window: { location: new URL("https://test.invalid/game") },
     document: { createElement: () => new Element() },
-    CONST: { USER_ROLES: { GAMEMASTER: 4 }, UPLOADABLE_FILE_EXTENSIONS: { txt: "text/plain" }, MEDIA_MIME_TYPES: ["text/plain"] },
+    CONST: {
+      USER_ROLES: { GAMEMASTER: 4 },
+      UPLOADABLE_FILE_EXTENSIONS: { txt: "text/plain" },
+      MEDIA_MIME_TYPES: ["text/plain"],
+    },
     foundry: {
       utils: { getRoute: (path) => "/" + path },
       applications: {
@@ -204,8 +234,8 @@ test("the settings picker can move a small file across roots using only listed f
     ui: { notifications: { info() {} } },
     fetch: async (url) => new Response(disk.get(new URL(url).pathname.slice(1))),
   });
-  const { ModuleSettingsApplication } = await import("../src/scripts/applications/module-settings.js");
-  const app = new ModuleSettingsApplication();
+  const { FileCleanupApplication } = await import("../src/scripts/applications/file-cleanup.js");
+  const app = new FileCleanupApplication();
   await app._onRender(await app._prepareContext({}), {});
   const get = (key) => app.element.querySelector(".sd-" + key);
   await get("list").children[0].lastElementChild.click();

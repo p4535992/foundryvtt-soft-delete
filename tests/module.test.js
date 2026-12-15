@@ -3,18 +3,40 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileInfo, safePath, placeholder, matchesHeader } from "../src/scripts/media.js";
 import { list, locate, prepare, replace } from "../src/scripts/storage.js";
+import { translations } from "./translations.js";
 import { MODULE_ID, MODULE_VERSION } from "../src/scripts/constants.js";
 
-const types = Object.fromEntries(Object.entries({
-  "image/": "apng avif bmp gif jpeg png tiff webp", "audio/": "aac flac ogg opus wav", "video/": "mp4 webm",
-}).flatMap(([prefix, formats]) => formats.split(" ").map((f) => [f, prefix + f])));
+const types = Object.fromEntries(
+  Object.entries({
+    "image/": "apng avif bmp gif jpeg png tiff webp",
+    "audio/": "aac flac ogg opus wav",
+    "video/": "mp4 webm",
+  }).flatMap(([prefix, formats]) => formats.split(" ").map((f) => [f, prefix + f])),
+);
 Object.assign(types, {
-  jpg: "image/jpeg", svg: "image/svg+xml", ogv: "video/ogg", m4v: "video/mp4", mid: "audio/midi",
-  m4a: "audio/mp4", mp3: "audio/mpeg", json: "application/json", pdf: "application/pdf",
-  txt: "text/plain", md: "text/markdown", csv: "text/csv", tsv: "text/tab-separated-values",
-  xml: "application/xml", yaml: "application/yaml", yml: "application/yaml", ttf: "font/ttf",
-  glb: "model/gltf-binary", gltf: "model/gltf+json", obj: "model/obj", mtl: "model/mtl",
-  fbx: "application/octet-stream", woff2: "font/woff2",
+  jpg: "image/jpeg",
+  svg: "image/svg+xml",
+  ogv: "video/ogg",
+  m4v: "video/mp4",
+  mid: "audio/midi",
+  m4a: "audio/mp4",
+  mp3: "audio/mpeg",
+  json: "application/json",
+  pdf: "application/pdf",
+  txt: "text/plain",
+  md: "text/markdown",
+  csv: "text/csv",
+  tsv: "text/tab-separated-values",
+  xml: "application/xml",
+  yaml: "application/yaml",
+  yml: "application/yaml",
+  ttf: "font/ttf",
+  glb: "model/gltf-binary",
+  gltf: "model/gltf+json",
+  obj: "model/obj",
+  mtl: "model/mtl",
+  fbx: "application/octet-stream",
+  woff2: "font/woff2",
 });
 const gm = { isGM: true, role: 4 };
 const root = "modules/demo/storage";
@@ -94,20 +116,27 @@ test("the manifest and source ship only the English locale", () => {
   assert.deepEqual(manifest.esmodules, ["module.js"]);
   assert.deepEqual(manifest.languages, [{ lang: "en", name: "English", path: "lang/en.json" }]);
   assert.deepEqual(readdirSync("src/lang"), ["en.json"]);
-  const strings = json("src/lang/en.json")[MODULE_ID];
+  const strings = translations[MODULE_ID];
   assert.equal(strings.Open, "Browse files");
-  assert.ok(Object.values(strings).every((value) => typeof value === "string" && value.trim()));
+  function checkLabels(labels) {
+    for (const value of Object.values(labels)) {
+      if (typeof value === "string") assert.ok(value.trim());
+      else checkLabels(value);
+    }
+  }
+  checkLabels(strings);
 });
 
-test("registers exactly one restricted settings menu at init", async () => {
+test("file cleanup registers one restricted picker menu and its view hooks", async () => {
   const menus = [];
   const hooks = new Map();
   globalThis.Hooks = {
-    once(name, fn) { assert.equal(name, "init"); fn(); },
-    on(name, fn) { hooks.set(name, fn); },
+    on(name, fn) {
+      hooks.set(name, fn);
+    },
   };
-  foundry.applications.api = { ApplicationV2: class {}, HandlebarsApplicationMixin: (base) => base };
-  game.settings = {
+  globalThis.foundry.applications.api = { ApplicationV2: class {}, HandlebarsApplicationMixin: (base) => base };
+  globalThis.game.settings = {
     registerMenu: (...args) => menus.push(args),
     register(module, key, option) {
       assert.equal(module, MODULE_ID);
@@ -117,20 +146,48 @@ test("registers exactly one restricted settings menu at init", async () => {
       assert.equal(option.restricted, true);
     },
   };
-  await import("../src/module.js");
+  const { registerFileCleanup } = await import("../src/scripts/file-cleanup.js");
+  registerFileCleanup();
   assert.deepEqual([...hooks.keys()], ["renderFilePicker", "closeFilePicker"]);
   assert.equal(menus.length, 1);
   assert.equal(menus[0][0], MODULE_ID);
   assert.equal(menus[0][2].restricted, true);
-  assert.equal(menus[0][2].type.DEFAULT_OPTIONS.id, MODULE_ID + "-settings");
+  assert.equal(menus[0][2].type.DEFAULT_OPTIONS.id, MODULE_ID + "-picker");
 });
 
 test("reject unsafe paths before any browser, upload or request", async () => {
-  for (const dir of ["", "/", null, "data", "assets", "systems", "systems/dnd5e", "/modules/demo", "modules/",
-    "worlds//a", "Modules/demo", "modules/a/../../systems", "modules/..", "modules/demo/Systems",
-    "modules/demo\\..\\systems", "modules/%2E%2e", "modules/a%2Fetc", "modules/a%252Fetc", "modules/demo.",
-    "modules/hidden?name=1", "modules/demo#x", "modules/.hidden", "worlds/data:uri", "https://example.invalid",
-    "modules/a\u0000", "modules/a\u202e", "modules/*", "modules/.. /foo", "worlds/%", "modules/．．"]) {
+  for (const dir of [
+    "",
+    "/",
+    null,
+    "data",
+    "assets",
+    "systems",
+    "systems/dnd5e",
+    "/modules/demo",
+    "modules/",
+    "worlds//a",
+    "Modules/demo",
+    "modules/a/../../systems",
+    "modules/..",
+    "modules/demo/Systems",
+    "modules/demo\\..\\systems",
+    "modules/%2E%2e",
+    "modules/a%2Fetc",
+    "modules/a%252Fetc",
+    "modules/demo.",
+    "modules/hidden?name=1",
+    "modules/demo#x",
+    "modules/.hidden",
+    "worlds/data:uri",
+    "https://example.invalid",
+    "modules/a\u0000",
+    "modules/a\u202e",
+    "modules/*",
+    "modules/.. /foo",
+    "worlds/%",
+    "modules/．．",
+  ]) {
     assert.equal(safePath(dir, true), null, dir);
     await assert.rejects(list(dir));
     await assert.rejects(prepare(dir + "/file.png"));
@@ -141,11 +198,27 @@ test("reject unsafe paths before any browser, upload or request", async () => {
 
 test("a server listing must belong to this exact folder and contain direct children", async () => {
   picker.browse = async () => ({
-    target: root, dirs: [root + "/maps", root + "/../test", "systems/dnd5e", root + "/a/b"],
-    files: [encode(file), file, root + "/a/file.ogg", root + "/data.json", root + "/unknown.xyz", "systems/dnd5e/test.webp",
-      "worlds/other/image.png", root + "/%2E%2E/secret.jpg", root + "/..%2fother.png", root + "/a%255Cb.jpg"],
+    target: root,
+    dirs: [root + "/maps", root + "/../test", "systems/dnd5e", root + "/a/b"],
+    files: [
+      encode(file),
+      file,
+      root + "/a/file.ogg",
+      root + "/data.json",
+      root + "/unknown.xyz",
+      "systems/dnd5e/test.webp",
+      "worlds/other/image.png",
+      root + "/%2E%2E/secret.jpg",
+      root + "/..%2fother.png",
+      root + "/a%255Cb.jpg",
+    ],
   });
-  assert.deepEqual(await list(root), { folders: [root + "/maps"], files: [root + "/data.json", file], unsupported: [root + "/unknown.xyz"], writable: true });
+  assert.deepEqual(await list(root), {
+    folders: [root + "/maps"],
+    files: [root + "/data.json", file],
+    unsupported: [root + "/unknown.xyz"],
+    writable: true,
+  });
   picker.browse = async () => ({ target: "systems/dnd5e", files: [file], dirs: [] });
   await assert.rejects(list(root));
   picker.browse = async () => ({ source: "s3", target: root, files: [file], dirs: [] });
@@ -155,15 +228,24 @@ test("a server listing must belong to this exact folder and contain direct child
 });
 
 test("requires a package directory, a supported extension and media header where applicable", async () => {
-  for (const path of ["worlds/file.png", "modules/file.webm", "modules/demo/storage", root + "/fake.png.js",
-    root + "/not-listed.dat", root + "/audio.mp3.exe", root + "/a.json.bak", root + "/x.constructor", root + "/a.zip"]) {
+  for (const path of [
+    "worlds/file.png",
+    "modules/file.webm",
+    "modules/demo/storage",
+    root + "/fake.png.js",
+    root + "/not-listed.dat",
+    root + "/audio.mp3.exe",
+    root + "/a.json.bak",
+    root + "/x.constructor",
+    root + "/a.zip",
+  ]) {
     assert.equal(fileInfo(path), null);
     await assert.rejects(prepare(path));
   }
   assert.deepEqual(reads, []);
   disk.set(file, new TextEncoder().encode('{"fake":true}'));
   await assert.rejects(prepare(file), /WrongFormat/);
-  CONST.MEDIA_MIME_TYPES = ["audio/ogg"];
+  globalThis.CONST.MEDIA_MIME_TYPES = ["audio/ogg"];
   await assert.rejects(prepare(file), /Blocked/);
   assert.deepEqual(writes, []);
 });
@@ -172,7 +254,7 @@ test("restrict to GM at browse, confirmation and upload time", async () => {
   const ticket = await prepare(file);
   const prior = reads.length;
   for (const user of [{ isGM: false, role: 1 }, { isGM: true, role: 3 }, null]) {
-    game.user = user;
+    globalThis.game.user = user;
     await assert.rejects(list(root), /GMOnly/);
     await assert.rejects(prepare(file), /GMOnly/);
     await assert.rejects(replace(ticket), /GMOnly/);
@@ -241,9 +323,13 @@ test("never report success for a renamed or ignored upload or server error", asy
 
 test("handle a server that returns partial content, with an explicit size", async () => {
   const bytes = original();
-  globalThis.fetch = async () => new Response(bytes, { status: 206, headers: {
-    "content-range": "bytes 0-" + (bytes.length - 1) + "/2255784",
-  } });
+  globalThis.fetch = async () =>
+    new Response(bytes, {
+      status: 206,
+      headers: {
+        "content-range": "bytes 0-" + (bytes.length - 1) + "/2255784",
+      },
+    });
   assert.equal((await prepare(file)).size, 2255784);
 });
 
@@ -259,7 +345,7 @@ test("no upload if the current user loses GM privileges during confirmation", as
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (...args) => {
     const response = await originalFetch(...args);
-    game.user = { isGM: false, role: 1 };
+    globalThis.game.user = { isGM: false, role: 1 };
     return response;
   };
   await assert.rejects(replace(ticket), /GMOnly/);
@@ -267,7 +353,7 @@ test("no upload if the current user loses GM privileges during confirmation", as
 });
 
 test("reject off-site routes without fetching media", async () => {
-  foundry.utils.getRoute = (p) => "https://outside.invalid/" + p;
+  globalThis.foundry.utils.getRoute = (p) => "https://outside.invalid/" + p;
   await assert.rejects(prepare(file), /Blocked/);
   assert.deepEqual(reads, [root]);
   assert.deepEqual(writes, []);
@@ -276,12 +362,15 @@ test("reject off-site routes without fetching media", async () => {
 test("two simultaneous confirmations cannot upload twice", async () => {
   const ticket = await prepare(file);
   const results = await Promise.allSettled([replace(ticket), replace(ticket)]);
-  assert.deepEqual(results.map((result) => result.status), ["fulfilled", "rejected"]);
+  assert.deepEqual(
+    results.map((result) => result.status),
+    ["fulfilled", "rejected"],
+  );
   assert.deepEqual(writes, [[file, "image/webp"]]);
 });
 
 test("reject a rewritten URL aimed at a system, even when it contains an allowed suffix", async () => {
-  foundry.utils.getRoute = (p) => "/systems/test/" + p;
+  globalThis.foundry.utils.getRoute = (p) => "/systems/test/" + p;
   await assert.rejects(prepare(file), /Blocked/);
   assert.deepEqual(reads, [root]);
   assert.deepEqual(writes, []);
@@ -315,12 +404,12 @@ test("the marker is always a single zero byte and never expands an empty file", 
 
 test("a future uploadable extension is eligible only when Foundry also allows overwrites", async () => {
   const path = "worlds/test/custom.new-format";
-  CONST.UPLOADABLE_FILE_EXTENSIONS = { ...types, "new-format": "application/x-test" };
+  globalThis.CONST.UPLOADABLE_FILE_EXTENSIONS = { ...types, "new-format": "application/x-test" };
   disk.set(path, new Uint8Array([5, 6, 7]));
   assert.equal(fileInfo(path), null);
   assert.deepEqual((await list("worlds/test")).unsupported, [path]);
   await assert.rejects(prepare(path), /Blocked/);
-  CONST.MEDIA_MIME_TYPES.push("application/x-test");
+  globalThis.CONST.MEDIA_MIME_TYPES.push("application/x-test");
   const ticket = await prepare(path);
   assert.equal(ticket.newSize, 1);
   await replace(ticket);
@@ -329,8 +418,12 @@ test("a future uploadable extension is eligible only when Foundry also allows ov
 });
 
 test("package manifests, packs and world data require exact additional confirmation", async () => {
-  for (const path of ["modules/demo/module.json", "worlds/demo/world.json", "modules/demo/packs/test.json",
-    "worlds/demo/data/notes.txt"]) {
+  for (const path of [
+    "modules/demo/module.json",
+    "worlds/demo/world.json",
+    "modules/demo/packs/test.json",
+    "worlds/demo/data/notes.txt",
+  ]) {
     disk.set(path, new TextEncoder().encode('{"id":"demo"}'));
     const ticket = await prepare(path);
     assert.equal(ticket.confirmation, path.split("/").at(-1));
@@ -346,7 +439,7 @@ test("package manifests, packs and world data require exact additional confirmat
 
 test("recheck MIME permissions between review and overwrite", async () => {
   const ticket = await prepare(file);
-  CONST.UPLOADABLE_FILE_EXTENSIONS = { ...types, webp: "text/plain" };
+  globalThis.CONST.UPLOADABLE_FILE_EXTENSIONS = { ...types, webp: "text/plain" };
   await assert.rejects(replace(ticket), /Blocked/);
   assert.deepEqual(writes, []);
 });
@@ -372,11 +465,21 @@ test("locate a listed folder, reject pasted links outside existing scope before 
   };
   assert.deepEqual(await locate("worlds/demo/uploads/"), { folder: "worlds/demo/uploads" });
   assert.deepEqual(await locate("modules/"), { folder: "modules" });
-  for (const raw of ["systems/demo/file.pdf", "assets/chat/file.txt", "data:application/pdf;base64,abc",
-    "https://outside.invalid/table/" + file, "//outside.invalid/" + file, "https://test.invalid.evil/table/" + file,
-    "https://test.invalid/table/systems/demo/test.pdf", "https://test.invalid/table/worlds/test/../../systems/x.json",
-    "worlds/test/%2E%2E/systems/file.json", "modules/demo/%252E%252E/file.pdf",
-    "modules/demo%2fsystems/file.xml", "worlds/demo/%5C..%5Csystems/test.xml", "worlds//test.pdf"]) {
+  for (const raw of [
+    "systems/demo/file.pdf",
+    "assets/chat/file.txt",
+    "data:application/pdf;base64,abc",
+    "https://outside.invalid/table/" + file,
+    "//outside.invalid/" + file,
+    "https://test.invalid.evil/table/" + file,
+    "https://test.invalid/table/systems/demo/test.pdf",
+    "https://test.invalid/table/worlds/test/../../systems/x.json",
+    "worlds/test/%2E%2E/systems/file.json",
+    "modules/demo/%252E%252E/file.pdf",
+    "modules/demo%2fsystems/file.xml",
+    "worlds/demo/%5C..%5Csystems/test.xml",
+    "worlds//test.pdf",
+  ]) {
     await assert.rejects(locate(raw), /InvalidLink/);
   }
   assert.deepEqual(reads, ["worlds/demo"]);

@@ -1,7 +1,9 @@
-import { registerSettings } from "./scripts/settings.js";
-import { registerNativePicker } from "./scripts/applications/native-picker.js";
+/**
+ * Register the module lifecycle with Foundry.
+ * @module
+ */
 
-Hooks.once("init", () => {
-  registerSettings();
-  registerNativePicker();
-});
+import "./styles/module.scss";
+import { registerHooks } from "./scripts/hooks/index.js";
+
+registerHooks();

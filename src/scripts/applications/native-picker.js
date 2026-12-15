@@ -1,3 +1,8 @@
+/**
+ * Add scoped cleanup controls to the standard Foundry File Picker.
+ * @module
+ */
+
 import { MODULE_ID, translationKey } from "../constants.js";
 import { fileInfo, nameOf, parent, safePath, SMALL_FILE_LIMIT } from "../media.js";
 import { isGM, measureFiles } from "../storage.js";
@@ -31,7 +36,7 @@ function rowsFor(app, root, context, folder) {
   const paths = new Set();
   const files = Array.isArray(app.results?.files) ? app.results.files : context.files;
   for (const file of Array.isArray(files) ? files : []) {
-    const path = child(folder, typeof file === "string" ? file : file?.path ?? file?.name);
+    const path = child(folder, typeof file === "string" ? file : (file?.path ?? file?.name));
     if (path) paths.add(path);
   }
   const rows = new Map();
@@ -91,6 +96,7 @@ function writable(view) {
   return view.app.canUpload !== false && view.context.canUpload !== false && view.app.results?.canUpload !== false;
 }
 
+/** Update matching source and destination rows after the action has been verified. */
 export function refreshAction(ticket) {
   refreshReplacement(ticket.path);
   if (ticket.target) refreshReplacement(ticket.target, ticket.size);
@@ -130,6 +136,7 @@ function addButton(view, entry) {
   row.append(button, entry.box);
 }
 
+/** Decorate eligible local file rows and cancel outstanding work from previous renders. */
 export async function renderPicker(app, element, context = {}) {
   clearPicker(app);
   const folder = directory(app, context);
@@ -153,11 +160,16 @@ export async function renderPicker(app, element, context = {}) {
   });
 }
 
+/** Register the visibility preference and picker lifecycle hooks during init. */
 export function registerNativePicker() {
   game.settings.register(MODULE_ID, "hideSmall", {
     name: translationKey("HideSmall"),
     hint: translationKey("HideSmallHint"),
-    config: true, scope: "world", restricted: true, type: Boolean, default: true,
+    config: true,
+    scope: "world",
+    restricted: true,
+    type: Boolean,
+    default: true,
     onChange: () => {
       for (const view of [...views.values()]) {
         if (active(view)) void renderPicker(view.app, view.element, view.context);

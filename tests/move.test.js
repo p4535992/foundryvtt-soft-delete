@@ -115,8 +115,17 @@ test("sensitive destinations require the exact name even when the source is ordi
 });
 
 test("reject same folder, unsafe paths and package roots before reading anything", async () => {
-  for (const path of ["worlds/demo/chat", "worlds/DEMO/chat", "systems/x", "modules", "worlds",
-    "modules/demo/systems", "../worlds", "https://test.invalid/modules/demo", "modules/%2E%2E/foo"]) {
+  for (const path of [
+    "worlds/demo/chat",
+    "worlds/DEMO/chat",
+    "systems/x",
+    "modules",
+    "worlds",
+    "modules/demo/systems",
+    "../worlds",
+    "https://test.invalid/modules/demo",
+    "modules/%2E%2E/foo",
+  ]) {
     await assert.rejects(prepare(source, path));
   }
   assert.deepEqual(reads, []);
@@ -152,8 +161,8 @@ test("new, removed or changed conflicts after review cannot be silently overwrit
 test("unlisted files and ambiguous HTTP failures block a new destination", async () => {
   const fetch = globalThis.fetch;
   for (const status of [200, 403, 500]) {
-    globalThis.fetch = async (url, opts) => url.endsWith(encode(target)) ?
-      new Response("hidden", { status }) : fetch(url, opts);
+    globalThis.fetch = async (url, opts) =>
+      url.endsWith(encode(target)) ? new Response("hidden", { status }) : fetch(url, opts);
     await assert.rejects(prepare(source, destination), /DestinationChanged/);
   }
   assert.deepEqual(writes, []);
@@ -178,9 +187,9 @@ test("reject partial source downloads, a short body and an edited source after r
 
 test("permission loss, another picker or read-only destination aborts before copy", async () => {
   const ticket = await prepare(source, destination);
-  game.user.isGM = false;
+  globalThis.game.user.isGM = false;
   await assert.rejects(replace(ticket), /GMOnly/);
-  game.user.isGM = true;
+  globalThis.game.user.isGM = true;
   await assert.rejects(replace(ticket, "", { active: () => false }), /Inactive/);
   const next = await prepare(source, destination);
   blocked.add(destination);
@@ -214,19 +223,21 @@ test("changes during copy, including loss of access, preserve the current source
   for (const mode of ["changed", "role", "closed", "readOnly"]) {
     let active = true;
     blocked.clear();
-    game.user.isGM = true;
+    globalThis.game.user.isGM = true;
     disk.delete(target);
     disk.set(source, original.slice());
     picker.upload = async (...args) => {
       const result = await upload(...args);
       if (mode === "changed") disk.get(source)[9000] ^= 1;
-      if (mode === "role") game.user.isGM = false;
+      if (mode === "role") globalThis.game.user.isGM = false;
       if (mode === "closed") active = false;
       if (mode === "readOnly") blocked.add("worlds/demo/chat");
       return result;
     };
-    await assert.rejects(replace(await prepare(source, destination), "", { active: () => active }),
-      /Changed|GMOnly|Inactive/);
+    await assert.rejects(
+      replace(await prepare(source, destination), "", { active: () => active }),
+      /Changed|GMOnly|Inactive/,
+    );
     assert.deepEqual(disk.get(target), original);
     assert.equal(disk.get(source).length, original.length);
   }
@@ -235,7 +246,7 @@ test("changes during copy, including loss of access, preserve the current source
 
 test("a failure writing the source marker leaves the verified destination available", async () => {
   const upload = picker.upload;
-  picker.upload = async (...args) => args[1] === destination ? upload(...args) : { error: "denied" };
+  picker.upload = async (...args) => (args[1] === destination ? upload(...args) : { error: "denied" });
   await assert.rejects(replace(await prepare(source, destination)), /UploadError/);
   assert.deepEqual(disk.get(target), original);
   assert.deepEqual(disk.get(source), original);

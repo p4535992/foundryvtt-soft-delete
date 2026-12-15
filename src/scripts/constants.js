@@ -13,6 +13,14 @@ export const MODULE_VERSION = "14.3.0";
 export const MODULE_PATH = `modules/${MODULE_ID}`;
 
 /**
+ * Read the installed version, falling back to the authored module version.
+ * @returns {string}
+ */
+export function getModuleVersion() {
+  return globalThis.game?.modules?.get(MODULE_ID)?.version ?? MODULE_VERSION;
+}
+
+/**
  * Qualify a localization key with the module identifier.
  * @param {string} key
  * @returns {string}

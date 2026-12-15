@@ -1,0 +1,288 @@
+.#{$module-id} {
+    .module-settings {
+        display: grid;
+        gap: 1rem;
+        padding: 1.25rem;
+    }
+
+    .module-settings__header {
+        display: flex;
+        align-items: center;
+        gap: 0.9rem;
+
+        h2 {
+            margin: 0;
+            border: 0;
+        }
+    }
+
+    .module-settings__icon {
+        flex: 0 0 auto;
+        border: 0;
+    }
+
+    .module-settings__eyebrow {
+        margin: 0 0 0.3rem;
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        opacity: 0.7;
+    }
+
+    .module-settings__description {
+        margin: 0;
+        line-height: 1.5;
+    }
+
+    .module-settings__setting {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        border: 1px solid var(--color-border-light-primary, #8a789b);
+        border-radius: 0.4rem;
+        padding: 0.8rem;
+    }
+
+    .module-settings__footer {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        font-size: 0.75rem;
+        opacity: 0.7;
+    }
+}
+
+.#{$module-id} .sd-picker {
+    --sd-line: color-mix(in srgb, currentColor 18%, transparent);
+    --sd-tint: color-mix(in srgb, currentColor 7%, transparent);
+    --sd-accent: var(--color-warm-2, #c45624);
+    display: grid;
+    gap: 0.6rem;
+    min-width: 0;
+
+    & [hidden] {
+        display: none !important;
+    }
+    & [inert] {
+        opacity: 0.65;
+    }
+    & .sd-browse {
+        display: grid;
+        min-width: 0;
+        gap: 0.65rem;
+    }
+    & .sd-roots,
+    & .sd-bar,
+    & .sd-row {
+        display: grid;
+        align-items: center;
+        gap: 0.5rem;
+        grid-template-columns: 1fr 1fr;
+    }
+    & .sd-roots [aria-pressed="true"] {
+        border-color: var(--sd-accent);
+        background: var(--sd-tint);
+        box-shadow: inset 0 -2px var(--sd-accent);
+        font-weight: bold;
+    }
+    & .sd-bar,
+    & button.sd-row {
+        grid-template-columns: 2rem minmax(0, 1fr) 2rem;
+    }
+    & .sd-bar button {
+        padding: 0;
+    }
+    & .sd-path {
+        font-family: var(--font-monospace, monospace);
+        font-size: 0.85rem;
+        overflow-wrap: anywhere;
+        max-height: 4.5rem;
+        overflow: auto;
+    }
+    & .sd-list {
+        height: clamp(9rem, 38vh, 23rem);
+        overflow: auto;
+        border: 1px solid var(--sd-line);
+        border-radius: 0.35rem;
+        background: var(--sd-tint);
+    }
+    & .sd-list p {
+        padding: 1.25rem 0.8rem;
+        text-align: center;
+    }
+    & button.sd-row {
+        width: 100%;
+        height: auto;
+        min-height: 2.45rem;
+        text-align: left;
+        padding: 0.4rem 0;
+        background: transparent;
+        border: 0;
+        border-bottom: 1px solid var(--sd-line);
+        border-radius: 0;
+        white-space: normal;
+    }
+    & .sd-row bdi {
+        overflow-wrap: anywhere;
+    }
+    & .sd-row i {
+        text-align: center;
+        margin: 0;
+    }
+    & .sd-row i:last-child {
+        opacity: 0.7;
+        font-size: 0.85em;
+    }
+    & .sd-row:hover,
+    & .sd-row:focus-visible {
+        background: var(--sd-tint);
+    }
+    & .sd-asset:enabled:hover i:last-child {
+        color: var(--sd-accent);
+        opacity: 1;
+    }
+    & .sd-jump {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.5rem;
+    }
+    & .sd-jump button {
+        padding-inline: 0.85rem;
+    }
+    & .sd-row:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+    & .sd-line {
+        display: flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding-inline-start: 0.45rem;
+    }
+    & .sd-line button {
+        flex: 1;
+        min-width: 0;
+    }
+    & .sd-actions:empty {
+        display: none;
+    }
+    & .sd-note,
+    & .sd-status {
+        font-size: 0.85rem;
+        line-height: 1.4;
+        margin: 0;
+    }
+    & .sd-note {
+        opacity: 0.85;
+    }
+    & .sd-status:empty {
+        display: none;
+    }
+    & .sd-error {
+        border-left: 3px solid var(--sd-accent);
+        padding-left: 0.6rem;
+    }
+}
+
+/* Decorate only verified native File Picker entries. Keep core layout and events. */
+.soft-delete-hidden {
+    display: none !important;
+}
+.soft-delete-entry {
+    position: relative;
+}
+.soft-delete-entry > button.soft-delete-button {
+    position: absolute;
+    inset-inline-end: 0.18rem;
+    top: 0.12rem;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 1.65rem;
+    height: 1.65rem;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    font-size: 0.8rem;
+    color: #fff;
+    background: #47282a;
+    border: 1px solid #b78475;
+    border-radius: 0.25rem;
+    cursor: pointer;
+}
+.soft-delete-entry > button.soft-delete-button:is(:hover, :focus-visible) {
+    background: #982c24;
+    border-color: #ffcab0;
+}
+.soft-delete-entry > button.soft-delete-button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+.#{$module-id} .sd-asset small {
+    display: inline-block;
+    margin-inline-start: 0.5rem;
+    padding: 0 0.3rem;
+    border: 1px solid var(--sd-line);
+    border-radius: 0.25rem;
+    font-size: 0.75rem;
+    white-space: nowrap;
+}
+
+.soft-delete-actions {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-block: 0.2rem;
+}
+.soft-delete-actions > button {
+    flex: 1 1 auto;
+}
+.soft-delete-actions > output {
+    flex-basis: 100%;
+    font-size: 0.85rem;
+    text-align: center;
+}
+.soft-delete-actions > button:first-child:enabled {
+    color: white;
+    background: #8d2921;
+}
+input.soft-delete-select {
+    flex: none;
+    cursor: pointer;
+}
+.soft-delete-entry > input.soft-delete-select {
+    position: absolute;
+    inset-inline-end: 2rem;
+    top: 0.2rem;
+    z-index: 1;
+    margin: 0;
+    width: 1.4rem;
+    height: 1.4rem;
+    background: var(--color-cool-5, #24232b);
+    border-radius: 0.2rem;
+}
+.soft-delete-review {
+    max-height: 45vh;
+    overflow-y: auto;
+    padding-inline: 1.8rem 0.5rem;
+    overflow-wrap: anywhere;
+}
+.soft-delete-review li {
+    padding-block: 0.5rem;
+}
+.soft-delete-review li + li {
+    border-top: 1px solid currentColor;
+}
+.soft-delete-review bdi {
+    font-weight: bold;
+}
+.soft-delete-review label {
+    display: block;
+    font-weight: bold;
+    margin-block: 0.4rem;
+}
+.soft-delete-review input[type="checkbox"] {
+    vertical-align: middle;
+}

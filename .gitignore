@@ -1,4 +1,4 @@
-# Dependencies and generated output.
+# Dependencies and generated output. Keep package-lock.json tracked.
 node_modules/
 .generated/
 dist/

@@ -1,20 +1,38 @@
+/**
+ * Read, verify and replace eligible local files through Foundry.
+ * @module
+ */
+
 import { translationKey } from "./constants.js";
-import { fileInfo, matchesHeader, nameOf, needsName, parent, placeholder, ROOTS, safePath, SMALL_FILE_LIMIT } from "./media.js";
+import {
+  fileInfo,
+  matchesHeader,
+  nameOf,
+  needsName,
+  parent,
+  placeholder,
+  ROOTS,
+  safePath,
+  SMALL_FILE_LIMIT,
+} from "./media.js";
 
 function requireCheck(ok, key = "Blocked") {
   if (!ok) throw Object.assign(new Error(game.i18n.localize(translationKey(key))), { code: key });
 }
 
+/** Check whether the current user holds the full Game Master role. */
 export function isGM() {
   return game.user?.isGM && game.user.role === CONST.USER_ROLES.GAMEMASTER;
 }
 
+/** Reject the operation if the active account lacks the Game Master role. */
 export function requireGM() {
   requireCheck(isGM(), "GMOnly");
 }
 
 // Use only the core data source. No picker instance, path input, favorites,
 // other storage providers or last-browsed directory can change the root.
+/** Browse a local directory and group safe direct children by upload eligibility. */
 export async function list(folder) {
   requireGM();
   requireCheck(safePath(folder));
@@ -29,8 +47,8 @@ export async function list(folder) {
       if (typeof entry !== "string") return null;
       return safePath(directories ? entry.replace(/\/$/, "") : entry, true);
     });
-    return [...new Set(paths.filter((path) => path && parent(path) === folder))].sort(
-      (a, b) => a.localeCompare(b, game.i18n.lang, { numeric: true })
+    return [...new Set(paths.filter((path) => path && parent(path) === folder))].sort((a, b) =>
+      a.localeCompare(b, game.i18n.lang, { numeric: true }),
     );
   }
   const files = ROOTS.includes(folder) ? [] : children(result.files, false);
@@ -44,6 +62,7 @@ export async function list(folder) {
 
 // A copied chat link is a navigation hint only. Check the original segments
 // before URL normalization, then use a matching directory entry from Foundry.
+/** Resolve a path or a copied local link against the Foundry directory listing. */
 export async function locate(input) {
   requireGM();
   requireCheck(typeof input === "string");
@@ -93,16 +112,22 @@ async function sample(path) {
   requireGM();
   requireCheck(fileInfo(path));
   const response = await fetch(route(path), {
-    cache: "no-store", mode: "same-origin", redirect: "error", headers: { Range: "bytes=0-4095" },
+    cache: "no-store",
+    mode: "same-origin",
+    redirect: "error",
+    headers: { Range: "bytes=0-4095" },
   });
   requireCheck(response.ok && response.body, "ReadError");
   const bytes = await readPrefix(response, 4096);
   const length = bytes.length;
   const headers = response.headers;
   const range = headers.get("content-range");
-  const size = response.status === 206
-    ? Number(range?.match(/^bytes 0-\d+\/(\d+)$/i)?.[1])
-    : length < 4096 ? length : contentLength(response);
+  const size =
+    response.status === 206
+      ? Number(range?.match(/^bytes 0-\d+\/(\d+)$/i)?.[1])
+      : length < 4096
+        ? length
+        : contentLength(response);
   if (response.status === 206) requireCheck(size >= length && length > 0, "ReadError");
   const stamp = [headers.get("etag"), headers.get("last-modified"), size].join("|");
   return { bytes, size, stamp };
@@ -135,6 +160,7 @@ function contentLength(response) {
 
 // Only inspect entries already visible in the user's local picker. No upload
 // rights are needed to measure a file. An unknown size must keep the row visible.
+/** Read a file size with a bounded fallback, returning null when the size is uncertain. */
 export async function fileSize(path, signal) {
   const url = route(path);
   const options = { cache: "no-store", mode: "same-origin", redirect: "error", signal };
@@ -159,6 +185,7 @@ export async function fileSize(path, signal) {
 }
 
 // Keep long directories responsive and cancel pending work on navigation.
+/** Probe visible rows in small batches until the picker leaves the directory. */
 export async function measureFiles(entries, signal, report) {
   let index = 0;
   async function worker() {
@@ -223,6 +250,7 @@ async function checkFile(path, type, failure = "Changed") {
 
 // A one-use ticket binds the review to both paths and their observed contents.
 const pending = new WeakMap();
+/** Create a single-use review ticket for deletion or a move to an existing folder. */
 export async function prepare(path, folder = null) {
   requireGM();
   const info = fileInfo(path);
@@ -239,8 +267,13 @@ export async function prepare(path, folder = null) {
   requireCheck(matchesHeader(info.format, before.bytes), "WrongFormat");
   const destination = target ? await destinationState(target) : null;
   const ticket = Object.freeze({
-    path, size: target ? before.bytes.length : before.size, newSize: bytes.length, type: info.type,
-    target, targetSize: destination?.size ?? null, conflict: !!destination && !destination.marker,
+    path,
+    size: target ? before.bytes.length : before.size,
+    newSize: bytes.length,
+    type: info.type,
+    target,
+    targetSize: destination?.size ?? null,
+    conflict: !!destination && !destination.marker,
     confirmation: needsName(path) || (target && needsName(target)) ? nameOf(path) : "",
   });
   pending.set(ticket, { source: target ? await fingerprint(before.bytes) : before, destination });
@@ -262,9 +295,15 @@ async function copy(ticket, previous, active) {
   requireCheck(equal(await fingerprint(original), previous.source), "Changed");
   const current = await destinationState(target);
   const expected = previous.destination;
-  requireCheck(expected === null ? current === null :
-    current && current.size === expected.size && current.marker === expected.marker &&
-    equal(current.fingerprint, expected.fingerprint), "DestinationChanged");
+  requireCheck(
+    expected === null
+      ? current === null
+      : current &&
+          current.size === expected.size &&
+          current.marker === expected.marker &&
+          equal(current.fingerprint, expected.fingerprint),
+    "DestinationChanged",
+  );
 
   await upload(target, original, type, active);
   // A changed source, partial copy or unexpected server response must stop
@@ -275,6 +314,7 @@ async function copy(ticket, previous, active) {
   requireCheck(equal(original, await readWhole(path)), "Changed");
 }
 
+/** Consume a reviewed ticket, verify any copy and replace the source with a marker. */
 export async function replace(ticket, confirmation = "", { overwrite = false, active = () => true } = {}) {
   requireGM();
   const previous = pending.get(ticket);
