@@ -1,6 +1,6 @@
 {
   "name": "foundryvtt-soft-delete",
-  "version": "14.3.0",
+  "version": "14.0.0",
   "description": "Game Masters can review, soft-delete or move multiple files in Foundry's File Picker. Each source becomes a one-byte placeholder. Module Settings also shows hidden files.",
   "private": true,
   "type": "module",

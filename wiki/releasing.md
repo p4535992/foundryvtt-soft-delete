@@ -15,7 +15,7 @@ Use the Node.js version recorded in .nvmrc and install the locked dependencies w
 Keep src/module.json, package.json, and literal MODULE_VERSION in src/scripts/constants.js synchronized for regular development builds. For a release, choose an explicit unprefixed semantic version in the workflow or CLI; this value need not match the source metadata. Curate the relevant changes from Unreleased into a dated section matching the chosen release version:
 
 ```markdown
-## [14.3.0] - YYYY-MM-DD
+## [14.0.0] - YYYY-MM-DD
 
 ### Added
 
@@ -30,11 +30,11 @@ Then run:
 
 ```sh
 npm run check
-npm run release:prepare -- --tag 14.3.0 --repository p4535992/foundryvtt-soft-delete
-npm run verify:package -- --artifacts artifacts --tag 14.3.0 --repository p4535992/foundryvtt-soft-delete
+npm run release:prepare -- --tag 14.0.0 --repository p4535992/foundryvtt-soft-delete
+npm run verify:package -- --artifacts artifacts --tag 14.0.0 --repository p4535992/foundryvtt-soft-delete
 ```
 
-The local release:prepare command requires `--tag`; it never guesses a version from source files. The chosen `14.3.0` tag produces generated `module.json.version` `14.3.0` and a download URL containing the exact tag. A leading `v` is rejected rather than normalized. Manual runs take a `version` input.
+The local release:prepare command requires `--tag`; it never guesses a version from source files. The chosen `14.0.0` tag produces generated `module.json.version` `14.0.0` and a download URL containing the exact tag. A leading `v` is rejected rather than normalized. Manual runs take a `version` input.
 
 The release command creates a fresh temporary directory beneath .release-stage/, builds there, and packages that result. It does not package an existing development dist/ directory. If the manifest declares compendiums, it compiles them from packs-src/ into that same isolated output; a declared pack without source data fails the release.
 
@@ -54,12 +54,12 @@ The packaging step preserves the source manifest and stamps the requested versio
 
 ## Manifest URLs
 
-For the example tag 14.3.0:
+For the example tag 14.0.0:
 
 | Field or link          | Value                                                                                   |
 | ---------------------- | --------------------------------------------------------------------------------------- |
-| Attached manifest      | https://github.com/p4535992/foundryvtt-soft-delete/releases/download/14.3.0/module.json |
-| `download`             | https://github.com/p4535992/foundryvtt-soft-delete/releases/download/14.3.0/module.zip  |
+| Attached manifest      | https://github.com/p4535992/foundryvtt-soft-delete/releases/download/14.0.0/module.json |
+| `download`             | https://github.com/p4535992/foundryvtt-soft-delete/releases/download/14.0.0/module.zip  |
 | `manifest` update feed | https://github.com/p4535992/foundryvtt-soft-delete/releases/latest/download/module.json |
 | Latest stable release  | https://github.com/p4535992/foundryvtt-soft-delete/releases/latest                      |
 
@@ -69,15 +69,15 @@ A prerelease such as 14.0.1-rc.1 uses its own attached manifest URL as the `mani
 
 ## Create a stable release
 
-1. Commit the intended module changes and a nonempty, dated CHANGELOG.md section for the chosen stable version, such as `[14.3.0]`.
-2. Open **Actions → Create Release → Run workflow**, select the source branch, choose `stable`, and enter `14.3.0` in the required `version` field (without a `v`).
+1. Commit the intended module changes and a nonempty, dated CHANGELOG.md section for the chosen stable version, such as `[14.0.0]`.
+2. Open **Actions → Create Release → Run workflow**, select the source branch, choose `stable`, and enter `14.0.0` in the required `version` field (without a `v`).
 3. Run the workflow. It validates the requested version and selected commit, runs the project checks, builds in isolated staging, verifies the archive, creates the exact tag, uploads both release assets, and publishes the completed release last.
 
 The stable channel rejects prerelease suffixes and rejects publishing a version older than or equal to the latest stable release.
 
 ## Create a prerelease
 
-Open the same **Actions → Create Release → Run workflow** screen, choose `prerelease`, and enter a full version with a suffix such as `14.3.0-rc.1` or `14.3.0-beta.2`. Commit a matching dated CHANGELOG.md entry first. The workflow rejects versions without a prerelease suffix or with a leading `v`.
+Open the same **Actions → Create Release → Run workflow** screen, choose `prerelease`, and enter a full version with a suffix such as `14.0.0-rc.1` or `14.0.0-beta.2`. Commit a matching dated CHANGELOG.md entry first. The workflow rejects versions without a prerelease suffix or with a leading `v`.
 
 The prerelease is tagged and published with GitHub's prerelease flag, and its manifest remains pinned to its own tag. It does not replace the latest stable release. Share the attached module.json URL with testers.
 

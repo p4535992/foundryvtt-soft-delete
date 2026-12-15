@@ -294,7 +294,7 @@ Use the [build modes](#build-modes) guide for watch and hot reload behavior. The
 | `npm test`                                                                             | Run behavioral tests with Node's built-in test runner.                  |
 | `npm run verify:package`                                                               | Validate a built module and its manifest paths.                         |
 | `npm run check`                                                                        | Run lint, formatting, tests, build, and package verification.           |
-| `npm run release:prepare -- --tag 14.3.0 --repository p4535992/foundryvtt-soft-delete` | Prepare release assets for the given version.                           |
+| `npm run release:prepare -- --tag 14.0.0 --repository p4535992/foundryvtt-soft-delete` | Prepare release assets for the given version.                           |
 | `npm run upstream:check`                                                               | Manually compare approved upstream files against the recorded baseline. |
 
 ### Formatting
@@ -392,7 +392,7 @@ Install the locked dependencies with `npm ci` before running the checks. When pa
 
 After dependencies are installed, verify that both development and production builds contain every manifest resource. In Foundry 14, open the settings application, change the client debug setting, reload, and repeat as a player. Verify the API and socket paths, caller policies, per-user results, and runtime manifest serialization described in the runtime guide. Check that repeated open/close cycles do not add duplicate listeners. For hot mode, test a CSS change and a JavaScript change separately. If adding packs, perform a real CLI pack/unpack round trip with stable document ids before releasing content.
 
-Run `npm run release:prepare -- --tag 14.3.0 --repository p4535992/foundryvtt-soft-delete` for isolated preparation using an explicitly chosen version. The Create Release workflow requires that version as a manual input and validates the matching dated changelog entry; the three source identity versions must still agree with one another for development builds. See [releasing](releasing.md) for publication instructions. Preparing files locally does not publish a release or notify an external service.
+Run `npm run release:prepare -- --tag 14.0.0 --repository p4535992/foundryvtt-soft-delete` for isolated preparation using an explicitly chosen version. The Create Release workflow requires that version as a manual input and validates the matching dated changelog entry; the three source identity versions must still agree with one another for development builds. See [releasing](releasing.md) for publication instructions. Preparing files locally does not publish a release or notify an external service.
 
 ## Changelog
 
