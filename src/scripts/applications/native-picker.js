@@ -1,10 +1,10 @@
-import { MODULE_ID, MODULE_TITLE, translationKey } from "../constants.js";
+import { MODULE_ID, translationKey } from "../constants.js";
 import { fileInfo, nameOf, parent, safePath, SMALL_FILE_LIMIT } from "../media.js";
-import { isGM, measureFiles, prepare, replace } from "../storage.js";
+import { isGM, measureFiles } from "../storage.js";
+import { escaped, runAction, selectionBar } from "./actions.js";
 
 const t = (key) => game.i18n.localize(translationKey(key));
 const views = new Map();
-const busy = new Set();
 const hideSmall = () => game.settings.get(MODULE_ID, "hideSmall") !== false;
 const hiddenClass = "soft-delete-hidden";
 const rowClass = "soft-delete-entry";
@@ -55,7 +55,9 @@ function clearPicker(app) {
   if (!view) return;
   views.delete(app);
   view.controller.abort();
-  for (const { row, button } of view.entries) {
+  view.selection?.bar.remove();
+  for (const { row, button, box } of view.entries) {
+    box?.remove();
     button?.remove();
     row.classList.remove(hiddenClass, rowClass);
   }
@@ -64,79 +66,42 @@ function clearPicker(app) {
 function showSize(entry, size) {
   entry.size = size;
   entry.row.classList.toggle(hiddenClass, size < SMALL_FILE_LIMIT && hideSmall());
-  if (entry.button) entry.button.disabled = size <= 1 || busy.has(entry.path);
+  if (!entry.button) return;
+  entry.button.disabled = entry.box.disabled = size <= 1;
+  if (entry.box.checked && (entry.box.disabled || (size < SMALL_FILE_LIMIT && hideSmall()))) {
+    entry.box.checked = false;
+    entry.selection.update();
+  }
 }
 
 // Do not change the Foundry results, upload handler or field bound to the picker.
 // A later upload to the same path will be measured again on the next render.
-export function refreshReplacement(path) {
+function refreshReplacement(path, size = 1) {
   for (const view of views.values()) {
     if (!active(view)) continue;
     for (const entry of view.entries) {
       if (entry.path !== path) continue;
       entry.verified = true;
-      showSize(entry, 1);
+      showSize(entry, size);
     }
   }
 }
 
-function escaped(value) {
-  return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+function writable(view) {
+  return view.app.canUpload !== false && view.context.canUpload !== false && view.app.results?.canUpload !== false;
 }
 
-async function confirmOverwrite(ticket) {
-  const content = [
-    "<p><strong>" + escaped(t("Question")) + "</strong></p>",
-    '<p style="overflow-wrap:anywhere"><bdi dir="ltr">' + escaped(ticket.path) + "</bdi></p>",
-    "<p>" + escaped(ticket.type) + " · " + (ticket.size ?? "?") + " B → 1 B</p>",
-    "<p>" + escaped(t("Marker")) + "</p><p>" + escaped(t("Warning")) + "</p>",
-  ];
-  if (ticket.confirmation) {
-    content.push("<p>" + escaped(t("Critical")) + "</p>",
-      '<label>' + escaped(ticket.confirmation) + '<input name="confirmFile" autocomplete="off" spellcheck="false"></label>');
-  }
-  return foundry.applications.api.DialogV2.wait({
-    window: { title: MODULE_TITLE },
-    content: content.join(""),
-    modal: true,
-    rejectClose: false,
-    buttons: [
-      { action: "cancel", label: t("Cancel"), default: true },
-      {
-        action: "overwrite", label: t("Delete"), icon: "fa-solid fa-trash-can",
-        callback: (_event, button) => ({
-          confirmed: true,
-          name: ticket.confirmation ? button.form.elements.confirmFile?.value ?? "" : "",
-        }),
-      },
-    ],
-  });
+export function refreshAction(ticket) {
+  refreshReplacement(ticket.path);
+  if (ticket.target) refreshReplacement(ticket.target, ticket.size);
 }
 
-async function removeFile(view, entry) {
-  const { path, button } = entry;
-  if (!active(view) || busy.has(path) || button.disabled) return;
-  busy.add(path);
-  button.disabled = true;
+async function applySelection(view, paths, moving) {
+  if (!active(view) || !writable(view)) return;
   try {
-    const ticket = await prepare(path);
-    if (!active(view)) return;
-    const answer = await confirmOverwrite(ticket);
-    if (answer?.confirmed !== true || !active(view)) return;
-    if (view.app.canUpload === false || view.context.canUpload === false) throw new Error(t("NotWritable"));
-    await replace(ticket, answer.name);
-    refreshReplacement(path);
-    ui.notifications.info(t("Done"));
+    await runAction(paths, moving, () => active(view) && writable(view), refreshAction, view.selection.progress);
   } catch (error) {
-    // Server errors can include untrusted text. Render them as plain text.
     ui.notifications.error(escaped(error.message || t("ReadError")));
-  } finally {
-    busy.delete(path);
-    for (const current of views.values()) {
-      for (const item of current.entries) {
-        if (item.path === path && item.button) item.button.disabled = item.size != null && item.size <= 1;
-      }
-    }
   }
 }
 
@@ -156,11 +121,13 @@ function addButton(view, entry) {
   button.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
-    return removeFile(view, entry);
+    if (!button.disabled) return applySelection(view, [path], false);
   });
   entry.button = button;
   row.classList.add(rowClass);
-  row.append(button);
+  entry.selection = view.selection;
+  entry.box = view.selection.add(path);
+  row.append(button, entry.box);
 }
 
 export async function renderPicker(app, element, context = {}) {
@@ -171,10 +138,16 @@ export async function renderPicker(app, element, context = {}) {
   if (!entries.length) return;
   const view = { app, element, context, folder, entries, controller: new AbortController() };
   views.set(app, view);
-  if (isGM() && app.canUpload !== false && context.canUpload !== false && app.results?.canUpload !== false) {
-    for (const entry of entries) if (fileInfo(entry.path)) addButton(view, entry);
+  const eligible = entries.filter((entry) => fileInfo(entry.path));
+  if (isGM() && writable(view) && eligible.length) {
+    const row = eligible[0].row;
+    view.selection = selectionBar(row.ownerDocument, (paths, moving) => applySelection(view, paths, moving));
+    const files = row.closest("ol.files, ul.files, .files");
+    if (files && files !== element) files.before(view.selection.bar);
+    else (element.querySelector(".window-content") ?? element).prepend(view.selection.bar);
+    for (const entry of eligible) addButton(view, entry);
   }
-  if (!hideSmall()) return;
+  if (!hideSmall() && !view.selection) return;
   await measureFiles(entries, view.controller.signal, (entry, size) => {
     if (!entry.verified && active(view)) showSize(entry, size);
   });

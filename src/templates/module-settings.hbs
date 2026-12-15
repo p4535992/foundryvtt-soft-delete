@@ -19,23 +19,9 @@
             </button>
         </div>
         <input type="search" class="sd-search" aria-label="{{localize labels.Filter}}" placeholder="{{localize labels.Filter}}" />
+        <div class="sd-actions"></div>
         <div class="sd-list"></div>
         <p class="sd-note">{{localize labels.Hint}}</p>
-    </div>
-    <div class="sd-confirm" hidden>
-        <h3>{{localize labels.Question}}</h3>
-        <bdi class="sd-file" dir="ltr"></bdi>
-        <p class="sd-size"></p>
-        <p class="sd-marker">{{localize labels.Marker}}</p>
-        <p>{{localize labels.Warning}}</p>
-        <div class="sd-sensitive" hidden>
-            <label for="soft-delete-filename">{{localize labels.Critical}}</label>
-            <input id="soft-delete-filename" class="sd-filename" type="text" autocomplete="off" spellcheck="false" />
-        </div>
-        <div class="sd-buttons">
-            <button type="button" class="sd-cancel">{{localize labels.Cancel}}</button>
-            <button type="button" class="sd-delete"><i class="fa-solid fa-trash-can" aria-hidden="true"></i>{{localize labels.Delete}}</button>
-        </div>
     </div>
     <div class="sd-status" role="status" aria-live="polite"></div>
 </section>

@@ -24,8 +24,10 @@ class Row {
     this.buttons = [];
     this.ownerDocument = {
       createElement: (tag) => {
-        assert.equal(tag, "button");
+        assert.ok(["button", "input", "div", "output"].includes(tag));
         const button = {
+          children: [],
+          append(...nodes) { this.children.push(...nodes); },
           setAttribute(key, value) { this[key] = value; },
           addEventListener(type, cb) { this[type] = cb; },
           remove: () => { this.buttons = this.buttons.filter((value) => value !== button); },
@@ -36,7 +38,14 @@ class Row {
   }
   closest() { return this; }
   matches() { return this.directory ?? false; }
-  append(button) { this.buttons.push(button); }
+  append(button, box) { this.buttons.push(button); this.box = box; }
+  before(bar) { this.bar = bar; }
+  select() {
+    assert.equal(this.box.type, "checkbox");
+    assert.ok(!this.box.disabled);
+    this.box.checked = true;
+    this.box.onchange({ stopPropagation() {} });
+  }
   get hidden() { return this.classes.has("soft-delete-hidden"); }
   async trash() {
     const button = this.buttons[0];
@@ -89,7 +98,7 @@ beforeEach(() => {
           assert.equal(config.buttons[0].action, "cancel");
           assert.equal(config.buttons[0].default, true);
           assert.equal(config.modal, true);
-          if (typeof nextAnswer === "function") return nextAnswer();
+          if (typeof nextAnswer === "function") return nextAnswer(config);
           if (!nextAnswer || nextAnswer === "cancel") return nextAnswer;
           const elements = { confirmFile: { value: nextAnswer } };
           return config.buttons[1].callback({}, { form: { elements } });
@@ -333,4 +342,200 @@ test("abort a pending confirmation if the source, upload permission or target ch
   nextAnswer = () => { app.target = "systems/demo"; return { confirmed: true, name: "" }; };
   await viewport.rows[0].trash();
   assert.equal(writes.length, 0);
+});
+
+function chooseBatch() {
+  const other = folder + "/second.txt";
+  files.set(other, new Uint8Array(65).fill(19));
+  viewport.rows.push(new Row(other));
+  return other;
+}
+
+function selectAll() {
+  const [remove, move] = viewport.rows[0].bar.children;
+  assert.ok(remove.disabled && move.disabled);
+  for (const row of viewport.rows) row.select();
+  assert.ok(!remove.disabled && !move.disabled);
+  return { remove, move };
+}
+
+function openParent(config) {
+  const open = config.buttons.find((button) => button.action === "open");
+  if (!open) return null;
+  const choose = config.buttons.find((button) => button.action === "choose");
+  if (choose) return choose.callback();
+  assert.match(config.content, /<option value="0">worlds\/test\//);
+  return open.callback({}, { form: { elements: { folder: { selectedIndex: 0 } } } });
+}
+
+test("a single confirmation covers the selected files and cancellation preserves the selection", async () => {
+  const other = chooseBatch();
+  await render();
+  const { remove } = selectAll();
+  assert.equal(remove.textContent, "Delete selected (2)");
+  await remove.onclick();
+  assert.equal(dialogs.length, 1);
+  assert.ok(dialogs[0].content.includes(file) && dialogs[0].content.includes(other));
+  assert.deepEqual(writes, []);
+  assert.ok(!remove.disabled);
+  nextAnswer = "confirm";
+  await remove.onclick();
+  assert.equal(dialogs.length, 2);
+  assert.deepEqual(writes, [[file, Uint8Array.of(0)], [other, Uint8Array.of(0)]]);
+  assert.ok(viewport.rows.every((row) => row.hidden && row.box.disabled && !row.box.checked));
+  assert.ok(remove.disabled);
+});
+
+test("cancel the folder chooser or final move review without writing either path", async () => {
+  await render();
+  const { move } = selectAll();
+  await move.onclick();
+  assert.equal(dialogs.length, 1);
+  assert.deepEqual(writes, []);
+  nextAnswer = openParent;
+  await move.onclick();
+  assert.equal(dialogs.length, 4);
+  assert.ok(dialogs.at(-1).content.includes(english.Create));
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});
+
+test("move selection reuses a hidden marker but requires consent for the real destination", async () => {
+  const other = chooseBatch();
+  const a = "worlds/test/notes 1.txt";
+  const b = "worlds/test/second.txt";
+  const savedA = files.get(file);
+  const savedB = files.get(other);
+  files.set(a, Uint8Array.of(0));
+  files.set(b, Uint8Array.of(9));
+  await render();
+  const { move } = selectAll();
+  const otherApp = { ...app, target: "worlds/test" };
+  const existing = new Row(a);
+  await hooks.renderFilePicker(otherApp, { querySelectorAll: () => [existing] });
+  try {
+    assert.ok(existing.hidden);
+    let approve = false;
+    nextAnswer = (config) => {
+      const confirm = config.buttons.find((button) => ["approve", "move"].includes(button.action));
+      if (!confirm) return openParent(config);
+      const elements = { overwrite1: { checked: approve } };
+      return confirm.callback({}, { form: { elements } });
+    };
+    await move.onclick();
+    const review = dialogs.at(-1);
+    assert.ok(review.window.title.includes(english.Conflicts));
+    assert.ok([b, other, english.ConflictHint].every((label) => review.content.includes(label)));
+    assert.ok(!review.content.includes(a) && !review.content.includes(file));
+    assert.ok(!review.content.includes('name="overwrite0"'));
+    assert.ok(review.content.includes('name="overwrite1"'));
+    assert.ok(!review.content.includes("checked"));
+    assert.deepEqual(writes, []);
+    assert.ok(errors[0].includes(english.ConfirmOverwrite));
+    approve = true;
+    await move.onclick();
+    const final = dialogs.at(-1);
+    assert.ok([a, b, file, other, english.Reuse, english.Approved].every((label) => final.content.includes(label)));
+    assert.ok(!final.content.includes('name="overwrite'));
+    assert.deepEqual(writes, [[a, savedA], [file, Uint8Array.of(0)], [b, savedB], [other, Uint8Array.of(0)]]);
+    assert.ok(viewport.rows.every((row) => row.hidden));
+    assert.equal(existing.hidden, false);
+    assert.equal(existing.box.disabled, false);
+    assert.ok(move.disabled);
+  } finally {
+    hooks.closeFilePicker(otherApp);
+  }
+});
+
+test("all collisions must be approved before even the first destination is overwritten", async () => {
+  chooseBatch();
+  files.set("worlds/test/notes 1.txt", new Uint8Array(100));
+  files.set("worlds/test/second.txt", new Uint8Array(100));
+  await render();
+  const { move } = selectAll();
+  nextAnswer = (config) => {
+    const confirm = config.buttons.find((button) => button.action === "approve");
+    const elements = { overwrite0: { checked: true }, overwrite1: { checked: false } };
+    return confirm ? confirm.callback({}, { form: { elements } }) : openParent(config);
+  };
+  await move.onclick();
+  assert.ok(errors[0].includes(english.ConfirmOverwrite));
+  assert.deepEqual(writes, []);
+});
+
+test("sensitive names are checked across the entire batch before any deletion", async () => {
+  app.target = "modules/demo";
+  files = new Map(["asset.txt", "module.json"].map((name) => [app.target + "/" + name, new Uint8Array(80)]));
+  viewport.rows = [...files.keys()].map((path) => new Row(path));
+  await render();
+  const { remove } = selectAll();
+  nextAnswer = "confirm";
+  await remove.onclick();
+  assert.deepEqual(writes, []);
+  assert.ok(dialogs[0].content.includes('name="confirmFile1"'));
+  assert.ok(errors[0].includes(english.ConfirmName));
+});
+
+test("a partial batch reports the count and stops at the failed file", async () => {
+  const other = chooseBatch();
+  const last = folder + "/third.txt";
+  files.set(last, new Uint8Array(61));
+  viewport.rows.push(new Row(last));
+  await render();
+  const { remove } = selectAll();
+  const upload = foundry.applications.apps.FilePicker.upload;
+  foundry.applications.apps.FilePicker.upload = async (...args) => {
+    if (args[2].name === "second.txt") return { error: "access" };
+    return upload(...args);
+  };
+  nextAnswer = "confirm";
+  await remove.onclick();
+  assert.deepEqual(writes, [[file, Uint8Array.of(0)]]);
+  assert.ok(errors[0].includes("1/3") && errors[0].includes(other));
+  assert.deepEqual(viewport.rows.map((row) => row.hidden), [true, false, false]);
+  assert.equal(remove.textContent, "Delete selected (2)");
+});
+
+test("cancel or close the conflict dialog, or cancel after approval, to preserve both files", async () => {
+  const target = "worlds/test/notes 1.txt";
+  const existing = new Uint8Array(49).fill(8);
+  files.set(target, existing);
+  await render();
+  const { move } = selectAll();
+  for (const decision of [null, "cancel", "approve"]) {
+    nextAnswer = (config) => {
+      const approve = config.buttons.find((button) => button.action === "approve");
+      if (!approve) return openParent(config);
+      if (decision !== "approve") return decision;
+      return approve.callback({}, { form: { elements: { overwrite0: { checked: true } } } });
+    };
+    await move.onclick();
+    assert.ok(dialogs.at(-1).window.title.includes(decision === "approve" ? english.Move : english.Conflicts));
+    assert.equal(move.disabled, false);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(files.get(target), existing);
+    assert.equal(files.get(file).length, 80);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("a new collision after final confirmation stops with the destination path and no overwrite option", async () => {
+  await render();
+  const { move } = selectAll();
+  const target = "worlds/test/notes 1.txt";
+  const incoming = new Uint8Array(91).fill(77);
+  nextAnswer = (config) => {
+    const confirm = config.buttons.find((button) => button.action === "move");
+    if (!confirm) return openParent(config);
+    files.set(target, incoming);
+    return confirm.callback({}, { form: { elements: {} } });
+  };
+  await move.onclick();
+  const stop = dialogs.at(-1);
+  assert.ok(stop.window.title.includes(english.MoveStopped));
+  assert.ok(stop.content.includes(target) && stop.content.includes("0/1"));
+  assert.equal(stop.buttons.length, 1);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(files.get(target), incoming);
+  assert.deepEqual(errors, []);
 });

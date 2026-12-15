@@ -8,12 +8,12 @@
 
     & [hidden] { display: none !important; }
     & [inert] { opacity: 0.65; }
-    & .sd-browse, & .sd-confirm {
+    & .sd-browse {
         display: grid;
         min-width: 0;
         gap: 0.65rem;
     }
-    & .sd-buttons, & .sd-roots, & .sd-bar, & .sd-row {
+    & .sd-roots, & .sd-bar, & .sd-row {
         display: grid;
         align-items: center;
         gap: 0.5rem;
@@ -29,7 +29,7 @@
         grid-template-columns: 2rem minmax(0, 1fr) 2rem;
     }
     & .sd-bar button { padding: 0; }
-    & .sd-path, & .sd-file {
+    & .sd-path {
         font-family: var(--font-monospace, monospace);
         font-size: 0.85rem;
         overflow-wrap: anywhere;
@@ -64,25 +64,14 @@
     & .sd-jump { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
     & .sd-jump button { padding-inline: 0.85rem; }
     & .sd-row:disabled { opacity: 0.6; cursor: not-allowed; }
-    & .sd-sensitive, & .sd-marker {
-        padding: 0.6rem;
-        margin: 0;
-        background: var(--sd-tint);
-        border-left: 3px solid var(--sd-accent);
+    & .sd-line {
+        display: flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding-inline-start: 0.45rem;
     }
-    & .sd-filename { margin-top: 0.45rem; }
-    & .sd-delete:disabled { opacity: 0.5; cursor: not-allowed; }
-    & .sd-confirm { padding: 0.25rem; }
-    & .sd-confirm h3 { margin: 0; }
-    & .sd-file {
-        border-left: 3px solid var(--sd-accent);
-        padding: 0.75rem;
-        background: var(--sd-tint);
-        max-height: 9rem;
-    }
-    & .sd-size { font-variant-numeric: tabular-nums; font-weight: bold; }
-    & .sd-delete { background: #8d2921; color: white; border-color: #b74936; }
-    & .sd-delete:hover { background: #aa382d; }
+    & .sd-line button { flex: 1; min-width: 0; }
+    & .sd-actions:empty { display: none; }
     & .sd-note, & .sd-status { font-size: 0.85rem; line-height: 1.4; margin: 0; }
     & .sd-note { opacity: 0.85; }
     & .sd-status:empty { display: none; }
@@ -125,3 +114,41 @@
     font-size: 0.75rem;
     white-space: nowrap;
 }
+
+.soft-delete-actions {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-block: 0.2rem;
+}
+.soft-delete-actions > button { flex: 1 1 auto; }
+.soft-delete-actions > output {
+    flex-basis: 100%;
+    font-size: 0.85rem;
+    text-align: center;
+}
+.soft-delete-actions > button:first-child:enabled { color: white; background: #8d2921; }
+input.soft-delete-select { flex: none; cursor: pointer; }
+.soft-delete-entry > input.soft-delete-select {
+    position: absolute;
+    inset-inline-end: 2rem;
+    top: 0.2rem;
+    z-index: 1;
+    margin: 0;
+    width: 1.4rem;
+    height: 1.4rem;
+    background: var(--color-cool-5, #24232b);
+    border-radius: 0.2rem;
+}
+.soft-delete-review {
+    max-height: 45vh;
+    overflow-y: auto;
+    padding-inline: 1.8rem 0.5rem;
+    overflow-wrap: anywhere;
+}
+.soft-delete-review li { padding-block: 0.5rem; }
+.soft-delete-review li + li { border-top: 1px solid currentColor; }
+.soft-delete-review bdi { font-weight: bold; }
+.soft-delete-review label { display: block; font-weight: bold; margin-block: 0.4rem; }
+.soft-delete-review input[type="checkbox"] { vertical-align: middle; }

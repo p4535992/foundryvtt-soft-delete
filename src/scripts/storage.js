@@ -2,7 +2,7 @@ import { translationKey } from "./constants.js";
 import { fileInfo, matchesHeader, nameOf, needsName, parent, placeholder, ROOTS, safePath, SMALL_FILE_LIMIT } from "./media.js";
 
 function requireCheck(ok, key = "Blocked") {
-  if (!ok) throw new Error(game.i18n.localize(translationKey(key)));
+  if (!ok) throw Object.assign(new Error(game.i18n.localize(translationKey(key))), { code: key });
 }
 
 export function isGM() {
@@ -178,47 +178,121 @@ export async function measureFiles(entries, signal, report) {
   await Promise.all(Array.from({ length: Math.min(4, entries.length) }, worker));
 }
 
-// A token binds confirmation to one checked path and one observed file.
+// Moves require complete reads. A missing destination must be absent from
+// both the directory listing and the server, including hidden names.
+async function readWhole(path, missing = false) {
+  requireGM();
+  requireCheck(fileInfo(path));
+  const response = await fetch(route(path), { cache: "no-store", mode: "same-origin", redirect: "error" });
+  if (missing) {
+    await response.body?.cancel();
+    requireCheck(response.status === 404, "DestinationChanged");
+    return null;
+  }
+  requireCheck(response.status === 200 && response.body && !response.headers.has("content-range"), "ReadError");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const size = contentLength(response);
+  requireCheck(size === null || bytes.length === size, "ReadError");
+  return bytes;
+}
+
+// Keep small review tokens even for large batches. Plain HTTP hosts without
+// Web Crypto retain the original bytes until the review finishes.
+async function fingerprint(bytes) {
+  if (!globalThis.crypto?.subtle) return bytes;
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+}
+
+async function destinationState(path) {
+  const listing = await list(parent(path));
+  requireCheck(listing.writable, "NotWritable");
+  const entries = [...listing.folders, ...listing.files, ...listing.unsupported];
+  const matches = entries.filter((entry) => entry.toLowerCase() === path.toLowerCase());
+  if (!matches.length) return readWhole(path, true);
+  requireCheck(matches.length === 1 && listing.files.includes(path), "DestinationChanged");
+  const bytes = await readWhole(path);
+  return { size: bytes.length, marker: equal(bytes, placeholder()), fingerprint: await fingerprint(bytes) };
+}
+
+async function checkFile(path, type, failure = "Changed") {
+  requireGM();
+  requireCheck(fileInfo(path)?.type === type);
+  const current = await list(parent(path));
+  requireCheck(current.writable && current.files.includes(path), failure);
+}
+
+// A one-use ticket binds the review to both paths and their observed contents.
 const pending = new WeakMap();
-export async function prepare(path) {
+export async function prepare(path, folder = null) {
   requireGM();
   const info = fileInfo(path);
   requireCheck(info);
-  const listing = await list(parent(path));
-  requireCheck(listing.writable && listing.files.includes(path), "NotWritable");
-  const before = await sample(path);
+  const target = folder === null ? null : folder + "/" + nameOf(path);
+  if (target) {
+    requireCheck(safePath(folder) && fileInfo(target)?.type === info.type);
+    requireCheck(target.toLowerCase() !== path.toLowerCase(), "SameFolder");
+  }
+  await checkFile(path, info.type, "NotWritable");
+  const before = target ? { bytes: await readWhole(path) } : await sample(path);
   const bytes = placeholder();
   requireCheck(before.bytes.length > bytes.length, "AlreadyEmpty");
   requireCheck(matchesHeader(info.format, before.bytes), "WrongFormat");
+  const destination = target ? await destinationState(target) : null;
   const ticket = Object.freeze({
-    path, size: before.size, newSize: bytes.length, type: info.type,
-    confirmation: needsName(path) ? nameOf(path) : "",
+    path, size: target ? before.bytes.length : before.size, newSize: bytes.length, type: info.type,
+    target, targetSize: destination?.size ?? null, conflict: !!destination && !destination.marker,
+    confirmation: needsName(path) || (target && needsName(target)) ? nameOf(path) : "",
   });
-  pending.set(ticket, before);
+  pending.set(ticket, { source: target ? await fingerprint(before.bytes) : before, destination });
   return ticket;
 }
 
-export async function replace(ticket, confirmation = "") {
+async function upload(path, bytes, type, active) {
+  requireGM();
+  requireCheck(active(), "Inactive");
+  requireCheck(fileInfo(path)?.type === type);
+  const file = new File([bytes], nameOf(path), { type });
+  const result = await foundry.applications.apps.FilePicker.upload("data", parent(path), file, {}, { notify: false });
+  requireCheck(result && !result.error && safePath(result.path, true) === path, "UploadError");
+}
+
+async function copy(ticket, previous, active) {
+  const { path, target, type } = ticket;
+  const original = await readWhole(path);
+  requireCheck(equal(await fingerprint(original), previous.source), "Changed");
+  const current = await destinationState(target);
+  const expected = previous.destination;
+  requireCheck(expected === null ? current === null :
+    current && current.size === expected.size && current.marker === expected.marker &&
+    equal(current.fingerprint, expected.fingerprint), "DestinationChanged");
+
+  await upload(target, original, type, active);
+  // A changed source, partial copy or unexpected server response must stop
+  // the operation before the first write to the source.
+  await checkFile(target, type, "CopyError");
+  requireCheck(equal(original, await readWhole(target)), "CopyError");
+  await checkFile(path, type);
+  requireCheck(equal(original, await readWhole(path)), "Changed");
+}
+
+export async function replace(ticket, confirmation = "", { overwrite = false, active = () => true } = {}) {
   requireGM();
   const previous = pending.get(ticket);
   requireCheck(previous);
   pending.delete(ticket);
-  const { path } = ticket;
-  requireCheck(!needsName(path) || confirmation === nameOf(path), "ConfirmName");
-  const info = fileInfo(path);
-  requireCheck(info && info.type === ticket.type);
-  const folder = parent(path);
-  const current = await list(folder);
-  requireCheck(current.writable && current.files.includes(path), "Changed");
-  const now = await sample(path);
-  requireCheck(now.stamp === previous.stamp && equal(now.bytes, previous.bytes), "Changed");
+  const { path, type, target } = ticket;
+  requireCheck(!ticket.confirmation || confirmation === ticket.confirmation, "ConfirmName");
+  requireCheck(!ticket.conflict || overwrite === true, "ConfirmOverwrite");
+  await checkFile(path, type);
+  if (target) {
+    await copy(ticket, previous, active);
+  } else {
+    const now = await sample(path);
+    requireCheck(now.stamp === previous.source.stamp && equal(now.bytes, previous.source.bytes), "Changed");
+  }
 
   const bytes = placeholder();
-  const file = new File([bytes], nameOf(path), { type: info.type });
-  requireGM();
-  requireCheck(fileInfo(path)?.type === ticket.type);
-  const result = await foundry.applications.apps.FilePicker.upload("data", folder, file, {}, { notify: false });
-  requireCheck(result && !result.error && safePath(result.path, true) === path, "UploadError");
+  await upload(path, bytes, type, active);
   let saved;
   try {
     saved = await sample(path);

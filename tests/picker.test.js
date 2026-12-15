@@ -10,6 +10,7 @@ class Element {
   value = "";
   classList = { add() {}, remove() {} };
   setAttribute() {}
+  addEventListener(type, cb) { this[type] = cb; }
   removeAttribute() {}
   replaceChildren(...items) { this.children = items; }
   get lastElementChild() { return this.children.at(-1); }
@@ -46,6 +47,15 @@ test("English picker navigation, attachment lookup and confirmations", async () 
   ]);
   const writes = [];
   const messages = [];
+  const dialogs = [];
+  let answer = null;
+  const DialogV2 = { async wait(config) {
+    dialogs.push(config);
+    assert.ok(config.modal && config.buttons[0].default);
+    if (answer === null) return null;
+    const elements = { confirmFile: { value: answer } };
+    return config.buttons[1].callback({}, { form: { elements } });
+  } };
   const types = { pdf: "application/pdf", webp: "image/webp", json: "application/json", woff2: "font/woff2" };
   const FilePicker = {
     async browse(source, target) {
@@ -71,7 +81,7 @@ test("English picker navigation, attachment lookup and confirmations", async () 
     foundry: {
       utils: { getRoute: (path) => "/prefix/" + path },
       applications: {
-        api: { ApplicationV2: Application, HandlebarsApplicationMixin: (Base) => Base },
+        api: { DialogV2, ApplicationV2: Application, HandlebarsApplicationMixin: (Base) => Base },
         apps: { FilePicker },
       },
     },
@@ -89,37 +99,39 @@ test("English picker navigation, attachment lookup and confirmations", async () 
   for (const [, key] of template.matchAll(/\{\{localize labels\.(\w+)\}\}/g)) assert.ok(localize(context.labels[key]));
   await app._onRender(context, {});
   const get = (key) => app.element.querySelector(".sd-" + key);
-  const rows = () => get("list").children;
+  const rows = () => get("list").children.map((line) => line.lastElementChild);
   assert.equal(rows().length, 1);
   assert.ok(get("back").disabled);
   await rows()[0].click();
   assert.equal(rows().length, 2);
   await rows()[0].click();
-  assert.equal(document.activeElement, get("cancel"));
-  await get("cancel").click();
+  assert.match(dialogs[0].content, /clip.webp/);
   assert.equal(writes.length, 0);
 
+  answer = "wrong";
   await rows()[1].click();
-  assert.equal(get("sensitive").hidden, false);
-  assert.ok(get("delete").disabled);
-  get("filename").value = "wrong";
-  get("filename").oninput();
-  await get("delete").click();
+  assert.match(dialogs.at(-1).content, /name="confirmFile"/);
+  assert.equal(get("status").textContent, strings["foundryvtt-soft-delete"].ConfirmName);
   assert.equal(writes.length, 0);
-  get("filename").value = "module.json";
-  get("filename").oninput();
-  await get("delete").click();
+  answer = "module.json";
+  await rows()[1].click();
   assert.deepEqual(writes, ["modules/demo/module.json"]);
 
   get("link").value = "https://test.invalid/prefix/worlds/demo/chat/one%20note.pdf?fresh=1";
   await get("go").click();
   assert.equal(writes.length, 1);
   assert.equal(rows().length, 1);
-  await rows()[0].click();
-  assert.equal(get("file").textContent, "worlds/demo/chat/one note.pdf");
-  assert.equal(get("sensitive").hidden, true);
-  assert.equal(get("size").textContent, "application/pdf · 25 B → 1 B");
-  await Promise.all([get("delete").click(), get("delete").click()]);
+  const box = get("list").children[0].children[0];
+  const remove = get("actions").children[0].children[0];
+  assert.ok(remove.disabled);
+  box.checked = true;
+  box.onchange({ stopPropagation() {} });
+  assert.equal(remove.disabled, false);
+  await Promise.all([remove.click(), remove.click()]);
+  assert.ok(dialogs.at(-1).content.includes("worlds/demo/chat/one note.pdf"));
+  assert.ok(!dialogs.at(-1).content.includes('name="confirmFile"'));
+  assert.ok(dialogs.at(-1).content.includes("application/pdf · 25 B → 1 B"));
+  assert.ok(remove.disabled && box.disabled);
   assert.deepEqual(writes, ["modules/demo/module.json", "worlds/demo/chat/one note.pdf"]);
 
   await get("refresh").click();
@@ -128,12 +140,83 @@ test("English picker navigation, attachment lookup and confirmations", async () 
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(rows()[1].children[1].children[0].textContent, "1 B");
   assert.ok(rows()[1].disabled);
+  answer = null;
   await rows()[0].click();
-  assert.ok(get("size").textContent.endsWith("→ 1 B"));
-  await get("cancel").click();
+  assert.ok(dialogs.at(-1).content.includes("→ 1 B"));
   get("link").value = "systems/dnd5e/module.json";
   await get("go").click();
   assert.equal(get("status").textContent, strings["foundryvtt-soft-delete"].InvalidLink);
   assert.equal(messages.length, 2);
   assert.equal(writes.length, 2);
+});
+
+test("the settings picker can move a small file across roots using only listed folders", async () => {
+  const strings = JSON.parse(readFileSync("src/lang/en.json", "utf8"));
+  const localize = (key) => key.split(".").reduce((o, k) => o[k], strings);
+  const from = "modules/demo/note.txt";
+  const to = "worlds/test/cache/note.txt";
+  const disk = new Map([[from, Uint8Array.of(7, 8, 9)], [to, Uint8Array.of(0)]]);
+  const dirs = ["modules/demo", "worlds/test", "worlds/test/cache", "systems/demo", "worlds/test/systems"];
+  const steps = ["worlds", "worlds/test", "worlds/test/cache"];
+  const writes = [];
+  const FilePicker = {
+    async browse(provider, folder) {
+      assert.equal(provider, "data");
+      assert.ok(!folder.includes("systems"));
+      return { target: folder, files: [...disk.keys()], dirs };
+    },
+    async upload(provider, folder, file) {
+      const path = folder + "/" + file.name;
+      writes.push(path);
+      disk.set(path, new Uint8Array(await file.arrayBuffer()));
+      return { path };
+    },
+  };
+  const DialogV2 = { async wait(config) {
+    assert.ok(!config.content.includes("systems"));
+    assert.ok(config.buttons[0].default);
+    const action = (name) => config.buttons.find((button) => button.action === name);
+    if (action("move")) {
+      assert.ok(config.content.includes(to) && config.content.includes(from));
+      assert.ok(config.content.includes(strings["foundryvtt-soft-delete"].SmallCopy));
+      assert.ok(!config.content.includes('name="overwrite'));
+      return action("move").callback({}, { form: { elements: {} } });
+    }
+    if (!steps.length) return action("choose").callback();
+    const options = [...config.content.matchAll(/<option value="(\d+)">([^<]+)\/<\/option>/g)];
+    const next = steps.shift();
+    const selectedIndex = options.findIndex(([, , path]) => path === next);
+    assert.ok(selectedIndex >= 0);
+    return action("open").callback({}, { form: { elements: { folder: { selectedIndex } } } });
+  } };
+  Object.assign(globalThis, {
+    game: { user: { role: 4, isGM: true }, i18n: { lang: "en", localize } },
+    window: { location: new URL("https://test.invalid/game") },
+    document: { createElement: () => new Element() },
+    CONST: { USER_ROLES: { GAMEMASTER: 4 }, UPLOADABLE_FILE_EXTENSIONS: { txt: "text/plain" }, MEDIA_MIME_TYPES: ["text/plain"] },
+    foundry: {
+      utils: { getRoute: (path) => "/" + path },
+      applications: {
+        api: { DialogV2, ApplicationV2: Application, HandlebarsApplicationMixin: (Base) => Base },
+        apps: { FilePicker },
+      },
+    },
+    ui: { notifications: { info() {} } },
+    fetch: async (url) => new Response(disk.get(new URL(url).pathname.slice(1))),
+  });
+  const { ModuleSettingsApplication } = await import("../src/scripts/applications/module-settings.js");
+  const app = new ModuleSettingsApplication();
+  await app._onRender(await app._prepareContext({}), {});
+  const get = (key) => app.element.querySelector(".sd-" + key);
+  await get("list").children[0].lastElementChild.click();
+  const box = get("list").children[0].children[0];
+  const move = get("actions").children[0].children[1];
+  box.checked = true;
+  box.onchange({ stopPropagation() {} });
+  await move.click();
+  assert.equal(get("status").textContent, "");
+  assert.deepEqual(writes, [to, from]);
+  assert.deepEqual(disk.get(to), Uint8Array.of(7, 8, 9));
+  assert.deepEqual(disk.get(from), Uint8Array.of(0));
+  assert.ok(box.disabled && move.disabled);
 });
