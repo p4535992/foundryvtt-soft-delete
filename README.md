@@ -10,14 +10,19 @@ Extract `module.zip` into `Data/modules/foundryvtt-soft-delete/`, then enable **
 
 ## How the placeholder works
 
-In the File Picker, open **User Data** and choose a folder inside `modules/<id>/` or `worlds/<id>/`. Suppose you want to delete `worlds/demo/uploads/map.webp`.
+Suppose you delete `worlds/demo/uploads/map.webp`.
 
-1. Click the trash icon next to `map.webp`, or tick several files and click **Delete selected**.
-2. Review the paths and click **Overwrite with 1 byte**.
-3. Soft Delete overwrites each file with a single zero byte (`0x00`) and verifies the result. The name, extension and folder stay the same, but the original contents are gone.
-4. The standard File Picker hides files under 50 bytes by default, including genuine small files. Open **Module Settings → Soft Delete → Browse files** to see `map.webp` with a **1 B** badge.
+1. Soft Delete overwrites the image with a single zero byte (`0x00`) and verifies the result. The name, extension and folder stay the same, but the original contents are gone.
+2. The standard File Picker hides files under 50 bytes by default, including genuine small files. Open **Module Settings → Soft Delete → Browse files** to see `map.webp` with a **1 B** badge.
+3. To reuse the path, click **Upload** in `worlds/demo/uploads/` and choose a new `map.webp`. The new file replaces the placeholder. If it is at least 50 bytes, it reappears when you refresh the picker.
 
-To reuse the path, click **Upload** in `worlds/demo/uploads/` and choose a new `map.webp`. The new file replaces the placeholder. If it is at least 50 bytes, it reappears when you refresh the picker.
+## Delete files
+
+In the File Picker, open **User Data** and choose a folder inside `modules/<id>/` or `worlds/<id>/`.
+
+Click the trash icon next to one file, or select several files and click **Delete selected**.
+
+Review the paths and type the exact filename if prompted. Click **Overwrite with 1 byte** to confirm, or **Cancel** to leave all files unchanged.
 
 ## Moving files
 
