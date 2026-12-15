@@ -1,103 +1,101 @@
-# Soft Delete · Foundry VTT 14
+# Soft Delete for Foundry VTT 14
 
-[Italiano](#italiano) · [English](#english) · [Scarica il pacchetto / Download package](./module.zip)
+[Download module.zip](./module.zip) · [Install or update](#install-or-update) · [Try it step by step](#try-it-step-by-step) · [Restore a file](#restore-a-file)
 
-## Italiano
+Soft Delete helps a Game Master reclaim disk space one file at a time. It replaces the contents of a file in a module or world folder with a small placeholder. The file keeps its original name and location.
 
-Soft Delete permette al Game Master di liberare spazio dal pannello delle impostazioni. Dalla versione **14.1.0** il selettore accetta tutti i formati per cui Foundry autorizza la sovrascrittura, inclusi documenti e dati. Si può anche incollare il link locale di un allegato della chat.
+> **Back up the original first.** Overwriting is permanent. Soft Delete has no trash folder, recovery copy or undo button. Every world that uses the same path will see the replacement.
 
-> **Attenzione. L’operazione è irreversibile.** Il modulo sovrascrive il contenuto originale con un piccolo sostituto. Il nome e il percorso restano sul disco. Non esiste un cestino. Per ripristinare il file serve una copia di sicurezza.
+## Can Soft Delete move or rename a file?
 
-### Installazione e aggiornamento
+No. Foundry VTT 14's public [FilePicker API](https://foundryvtt.com/api/v14/classes/foundry.applications.apps.FilePicker.html) supports browsing and uploading files. It exposes no operation for moving, renaming or deleting an existing server file. Uploading the original under a different name would create a second copy and leave the first one in place.
 
-1. Accedi a GitHub con un account che può leggere questo repository privato. Apri [module.zip](./module.zip) e scegli **Download raw file**. L’archivio del codice sorgente di GitHub ha una struttura diversa.
-2. Ferma Foundry. Per aggiornare un’installazione esistente, conserva una copia della vecchia cartella **fuori** da `Data/modules/`.
-3. Estrai lo ZIP in `Data/modules/foundryvtt-soft-delete/`. Verifica che il manifest sia in `Data/modules/foundryvtt-soft-delete/module.json`, senza un’altra sottocartella.
-4. Riavvia Foundry VTT 14, apri il mondo come **Game Master**, attiva **Soft Delete** da **Gestisci moduli** e salva. Ricarica il mondo se richiesto.
-5. Vai in **Configura impostazioni → Impostazioni dei moduli → Soft Delete → Sfoglia file**. Il modulo non aggiunge pulsanti ai selettori standard o alla chat.
+Soft Delete calls `FilePicker.upload()` with the **original folder and filename**. Only the uploaded contents change. If you need to move the original, use your host's file manager and update any Foundry references that use the old path.
 
-Il pacchetto privato si aggiorna manualmente. Per installarlo non servono Node.js, Python o altri moduli.
+### Example on disk
 
-### Prima prova e uso quotidiano
+Suppose a scene uses `worlds/demo/uploads/map.webp`. After a successful overwrite, the scene still points to that path and will load a blank pixel when it fetches the image again.
 
-1. Fai un backup. Per la prima prova carica con Foundry una **copia sacrificabile** di un file nella cartella scrivibile del mondo attivo, ad esempio `worlds/campagna/prove/nota.txt`. Usa il vero ID del mondo.
-2. Scegli **Mondi** o **Moduli**. Apri le cartelle e filtra per nome. La freccia verso l’alto risale di un livello, **Aggiorna** rilegge la cartella.
-3. Seleziona un solo file. Controlla percorso completo, tipo MIME e dimensioni prima e dopo l’operazione. Premi **Annulla** per tornare alla lista senza scrivere.
-4. Premi **Sovrascrivi file** solo se sei sicuro. Per `modules/<id>/module.json`, `worlds/<id>/world.json` e i file in `data/` o `packs/` direttamente sotto un pacchetto, devi anche digitare il nome esatto, estensione inclusa. **Un manifest danneggiato può impedire l’apertura del mondo o del modulo.**
-5. Attendi **File sostituito e verificato**. Il modulo rilegge il file dal server prima di nasconderlo nel proprio selettore. Controlla sul disco che il nome sia rimasto e che la dimensione corrisponda al sostituto.
+| What you check | Before | After |
+| --- | --- | --- |
+| File path | `worlds/demo/uploads/map.webp` | `worlds/demo/uploads/map.webp` |
+| File contents | Your map | A transparent 1 × 1 WebP |
+| File size | 10 MiB in this example | 34 bytes |
+| Standard Foundry file picker | Listed | Still listed |
+| Soft Delete picker in this browser | Listed | Hidden after verification |
 
-Il cambiamento vale per tutti i mondi che usano quel percorso. I riferimenti rimangono invariati. I selettori standard continuano a mostrare il nome. Soft Delete ricorda le sostituzioni in questo browser e ricontrolla i byte prima di nasconderle. Se ripristini un contenuto diverso allo stesso percorso, premi **Aggiorna** per rivederlo.
+The change reduces the file size. The number of files on disk stays the same. A file can still occupy a full filesystem allocation block even if its contents are only a few bytes.
 
-### Allegati della chat e percorsi diretti
+## Install or update
 
-1. Nel messaggio copia **l’indirizzo dell’immagine o il link del file**. Il collegamento al messaggio o al documento di Foundry non identifica il file.
-2. Incollalo nel campo **Percorso o link locale copiato dalla chat** e premi **Apri** o Invio. Puoi usare anche il percorso relativo o una cartella.
-3. Se il file compare nell’elenco di Foundry, il selettore apre la cartella e isola il nome esatto. **Apri** serve solo a navigare. Seleziona il risultato e segui la procedura di conferma.
+1. Sign in to GitHub with access to this private repository. Open [module.zip](./module.zip) and choose **Download raw file**. The GitHub source archive has a different layout.
+2. Stop Foundry. If you are updating, move your existing `foundryvtt-soft-delete` folder outside `Data/modules/` as a backup. Extracting into a fresh folder prevents files from older versions from lingering.
+3. Extract the ZIP into `Data/modules/foundryvtt-soft-delete/`. Check that the manifest is at `Data/modules/foundryvtt-soft-delete/module.json`.
+4. Start Foundry VTT 14, open the world as **Game Master**, enable **Soft Delete** under **Manage Modules**, save and reload if prompted.
+5. Open **Configure Settings → Module Settings → Soft Delete → Browse files**. This is the module's only entry point. Its interface is in English.
 
-| Esempio | Risultato |
+Updates are manual. Installation requires no build tools or additional modules.
+
+## Try it step by step
+
+1. **Prepare a disposable copy.** Use a small test file in a writable folder of your active world. Keep the original in a separate backup. For example, use `worlds/demo/uploads/test-map.webp` with your own world ID.
+2. **Find the file.** Choose **Worlds** or **Modules**. Open the package and its subfolders. Use **Filter this folder** to narrow the list by name. The up arrow goes back one level.
+3. **Review the selection.** Select the file. Check its complete path, MIME type and current and replacement sizes. If the replacement would be larger, you can cancel without writing anything.
+4. **Try Cancel first.** Click **Cancel** and check that the file is unchanged. Select it again when you are ready.
+5. **Confirm the overwrite.** If prompted, type the exact filename including its extension. Click **Overwrite file** once. Only this step writes to the server.
+6. **Check the result.** Wait for **File replaced and verified.** The entry disappears from this picker. Check the original path in the standard picker or on the host to see the file that remains.
+
+The extra filename prompt applies to `modules/<id>/module.json`, `worlds/<id>/world.json` and files under a package's top-level `data/` or `packs/` folders. **Overwriting essential data can prevent a module or world from loading.** Keep these files out of your first test.
+
+## Find a chat attachment
+
+1. Copy the file link or image address from the message. A message permalink or a Foundry document link does not identify a file.
+2. Paste the address into **Path or local link copied from chat**. A relative path such as `worlds/demo/chat-media/map.webp` also works. The folder name is an example and depends on where the uploader saved the attachment.
+3. Click **Open** or press Enter. Soft Delete checks the local folder listing and shows the exact match. This step only navigates.
+4. Review the result and follow the confirmation steps above. Chat messages and links remain unchanged.
+
+Soft Delete does not scan chat. It accepts same-server file URLs under the Foundry route prefix and local paths inside `modules/<id>/` or `worlds/<id>/`. Other locations, including `systems/`, top-level `assets/`, core data, S3, external links and embedded data URLs, are outside its scope.
+
+## What replaces the original?
+
+The picker checks the extension against `CONST.UPLOADABLE_FILE_EXTENSIONS` and its MIME type against `CONST.MEDIA_MIME_TYPES`. Foundry must allow overwrites in the selected folder. A lock marks a listed file that the picker cannot overwrite. Pasting a link cannot grant access to a file missing from the server listing.
+
+| Eligible format | Replacement |
 | --- | --- |
-| `worlds/campagna/chat-media/mappa.webp` | Cerca la mappa dentro il mondo |
-| `modules/diario/storage/allegati/nota.pdf` | Cerca il PDF dentro il modulo |
-| `worlds/campagna/allegati/` | Mostra la cartella, se presente |
-| Link dello stesso server e prefisso di Foundry, con spazi codificati come `%20` | Cerca il percorso locale, ignorando i parametri e il frammento |
-| `systems/…`, `assets/…`, `chat-media/…` alla radice, S3, link esterni, `data:` e `blob:` | Bloccati |
+| Images, audio and video with dedicated placeholders | A tiny image, a silent clip or a black frame |
+| PDF | One blank page |
+| JSON, YAML and YML | An empty object, `{}` |
+| XML | A single `<empty/>` element |
+| TXT, Markdown, CSV and TSV | A newline |
+| glTF, GLB, OBJ and MTL | An empty scene or a comment |
+| Other eligible formats, including some fonts | A single zero byte. The picker warns that the file will no longer be usable. |
 
-I nomi delle cartelle sono esempi. La posizione reale dipende da chi ha caricato l’allegato. Il modulo non legge i messaggi, non modifica la cronologia della chat e non crea una terza area di accesso. Se un file è fuori da `modules/<id>/` e `worlds/<id>/`, va gestito con gli strumenti dell’host.
+## How verification works
 
-### Formati e contenuto sostitutivo
+1. The module checks the GM role, the local folder and the exact file returned by `FilePicker.browse()`. It rejects unsafe paths, including traversal segments and encoded separators.
+2. It reads up to 4 KiB and available file metadata. For media with dedicated placeholders, it also checks the file header.
+3. After confirmation it checks the listing, permissions, metadata and sample again. It stops if it detects a change. The file is not locked, so avoid concurrent edits.
+4. It uploads the replacement under the original name and checks that Foundry returned the requested path. It reads back the size and contents before reporting success.
+5. The browser remembers which paths to hide. On refresh the picker verifies the replacement again. If a different file appears at that path, the picker shows it again. Clearing browser storage can make placeholders visible again.
 
-Il modulo controlla l’estensione in `CONST.UPLOADABLE_FILE_EXTENSIONS` e verifica che il MIME corrispondente sia in `CONST.MEDIA_MIME_TYPES`. Usa il MIME registrato da Foundry. Il server decide quali file elencare e quali destinazioni sono scrivibili.
+The browser cannot inspect server-side symbolic links. Keep links to protected directories outside the allowed folders. See the [storage code](src/scripts/storage.js) for the checks.
 
-| Formato ammesso | Contenuto che rimane |
-| --- | --- |
-| Immagini, audio e video con sostituto dedicato | Immagine minima, silenzio o un fotogramma nero |
-| PDF | Una pagina bianca |
-| JSON, YAML e YML | Un oggetto vuoto `{}` |
-| XML | Un elemento `<empty/>` |
-| TXT, Markdown, CSV, TSV | Un ritorno a capo |
-| glTF, GLB, OBJ e MTL | Una scena vuota o un commento |
-| Altri formati autorizzati, ad esempio alcuni font | Un byte nullo. Compare un avviso perché il file non sarà più valido per l’applicazione che lo usa |
+## Restore a file
 
-**Un lucchetto** indica un’estensione senza permesso di sovrascrittura o una cartella in sola lettura. I file che Foundry non elenca non sono raggiungibili neanche incollando il link. Per evitare percorsi ambigui il selettore esclude nomi nascosti, sequenze di attraversamento, separatori codificati e alcuni caratteri speciali.
+1. Stop Foundry and locate the original in your backup.
+2. Restore it to the exact original path and filename.
+3. Restart Foundry, reopen **Browse files** and click **Refresh**. Reload any clients that still show cached content.
 
-### Problemi comuni e ripristino
-
-- **Il file è cambiato.** Aggiorna l’elenco e ripeti la selezione. Prima dell’invio vengono confrontati i metadati disponibili e i primi 4 KiB. Non esiste un blocco esclusivo. Evita modifiche simultanee.
-- **Formato errato.** Per i media con sostituto dedicato viene controllata anche l’intestazione del file. Rinominare un file non ne converte il formato.
-- **Verifica fallita.** Controlla il percorso e il file sul server prima di riprovare. La scrittura potrebbe essere già avvenuta. Un caricamento rinominato non viene indicato come riuscito.
-- **Vedo ancora la vecchia immagine.** Ricarica il client per aggiornare la cache. Un successivo aggiornamento del pacchetto può anche ripristinare le risorse distribuite con esso.
-- **Ho scelto il file sbagliato.** Ferma Foundry, ripristina la copia di sicurezza al percorso originale, riavvia e aggiorna il selettore.
-
-Il modulo usa solo la sorgente locale `data` di Foundry. Mantieni le cartelle consentite prive di collegamenti simbolici verso directory protette. Un client nel browser non può risolvere i collegamenti fisici presenti sul server.
-
-## English
-
-Soft Delete 14.1.0 lets a Game Master replace one file at a time under `modules/<id>/` or `worlds/<id>/`. The original bytes are **permanently lost**. The filename remains on disk and all references continue to use it. Make a backup first.
-
-### Install or update
-
-1. Sign in to GitHub and download [module.zip](./module.zip) using **Download raw file**. Updates from this private repository are manual.
-2. Stop Foundry. Keep a backup of any previous installation outside the modules directory. Extract the package so that `Data/modules/foundryvtt-soft-delete/module.json` exists.
-3. Start Foundry VTT 14. Enter the world as Game Master, enable **Soft Delete** under **Manage Modules**, save and reload if prompted.
-4. Open **Configure Settings → Module Settings → Soft Delete → Browse files**. This is the only entry point. Standard file pickers remain unchanged.
-
-### Choose, check and overwrite
-
-1. Start with a disposable copy. Browse **Modules** or **Worlds** and filter by name. Alternatively, copy the file URL from chat, paste it into the path field and choose **Open**. A local path such as `worlds/campaign/chat-media/map.webp` works if Foundry lists that file. Actual upload locations vary.
-2. Check the exact file, path, MIME and sizes. **Open** only navigates. Select the file and choose **Cancel** to leave it untouched or **Overwrite file** to proceed. Package manifests and files inside top-level package `data/` or `packs/` folders require typing the exact filename. Overwriting them can break a world or module.
-3. Wait for verification. The picker hides verified replacements in this browser. Other pickers still show the filename. To restore a file, stop Foundry, copy the backup to the original path, restart and refresh the picker.
-
-Only local files listed by Foundry and eligible for both upload and overwrite are actionable. The server still enforces permissions. Locked entries cannot be replaced. The module never scans chat or follows pasted links. It resolves same-server file URLs against the allowed folders. System paths, core assets, other roots and external storage are excluded. Avoid server-side symlinks to protected directories.
-
-Media use tiny files of the corresponding format. PDFs get a blank page. Text and data files get minimal content. For other eligible types, a warning identifies the one-byte fallback, which leaves an unusable file. The module checks the directory listing, available metadata and first 4 KiB again before uploading. Avoid simultaneous edits. If verification fails, inspect the server before retrying.
+If an upload reports a verification error, inspect the file on the host before retrying. The write may already have succeeded. If the original asset returns after a package update, the update may have reinstalled a bundled file.
 
 ## Development
 
-The runtime lives in `src/`. The settings application and file layout are adapted from [p4535992/foundryvtt-module-template](https://github.com/p4535992/foundryvtt-module-template/tree/83ce0b4aa2298e3de4ab6fc64adbc0ba1c90affe). No package installation is needed.
+The runtime lives in `src/`. The project follows the settings and directory structure of [p4535992/foundryvtt-module-template](https://github.com/p4535992/foundryvtt-module-template/tree/83ce0b4aa2298e3de4ab6fc64adbc0ba1c90affe).
 
-1. Use Node.js 22+ and Python 3. Run `npm test` for the simulated Foundry API and settings tests.
-2. Keep the version in `package.json`, `src/module.json` and `src/scripts/constants.js` synchronized.
-3. Run `npm run build` to recreate `module.zip`, then `npm run check` to run the tests and compare every packaged file with its source.
-4. Test with disposable files on a Foundry 14 installation. Verify cancellation, denied paths, a copied attachment link and the on-disk result before using real assets.
+1. Use Node.js 22+ and Python 3. No dependency installation is required.
+2. Run `npm test` for the simulated Foundry API and picker tests.
+3. Keep the version in `package.json`, `src/module.json` and `src/scripts/constants.js` synchronized.
+4. Run `npm run build` to recreate `module.zip`, then `npm run check` to test and compare the packaged files with the sources.
+5. Test cancellation, path restrictions, attachment lookup and an overwrite with disposable files on a Foundry VTT 14 instance.
 
 MIT license. See [LICENSE](LICENSE).

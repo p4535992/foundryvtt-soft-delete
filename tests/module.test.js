@@ -1,6 +1,6 @@
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileInfo, safePath, placeholder, matchesHeader } from "../src/scripts/media.js";
 import { list, locate, prepare, replace, visibleFiles } from "../src/scripts/storage.js";
 import { MODULE_ID, MODULE_VERSION } from "../src/scripts/constants.js";
@@ -62,15 +62,18 @@ beforeEach(() => {
   });
 });
 
-test("manifest, English and Italian translations match the package identity", () => {
+test("the manifest and source ship only the English locale", () => {
   const json = (path) => JSON.parse(readFileSync(path, "utf8"));
   const manifest = json("src/module.json");
   assert.equal(manifest.id, MODULE_ID);
   assert.equal(json("package.json").version, MODULE_VERSION);
   assert.equal(manifest.version, MODULE_VERSION);
   assert.deepEqual(manifest.esmodules, ["module.js"]);
-  const keys = manifest.languages.map((x) => Object.keys(json("src/" + x.path)[MODULE_ID]).sort());
-  assert.deepEqual(keys[0], keys[1]);
+  assert.deepEqual(manifest.languages, [{ lang: "en", name: "English", path: "lang/en.json" }]);
+  assert.deepEqual(readdirSync("src/lang"), ["en.json"]);
+  const strings = json("src/lang/en.json")[MODULE_ID];
+  assert.equal(strings.Open, "Browse files");
+  assert.ok(Object.values(strings).every((value) => typeof value === "string" && value.trim()));
 });
 
 test("registers exactly one restricted settings menu at init", async () => {
@@ -155,7 +158,7 @@ test("requires a current selection and permissions, rejects a changed file", asy
 
 test("supports both roots, accented names, exact MIME types and tiny replacements", async () => {
   for (const [ext, type] of Object.entries(types).filter(([, type]) => /^(audio|video|image)\//.test(type))) {
-    const path = "worlds/one/Città delle nubi/Media." + ext;
+    const path = "worlds/one/Café maps/Media." + ext;
     const { format } = fileInfo(path);
     disk.set(path, original(format));
     assert.ok(matchesHeader(format, placeholder(format)), format);
@@ -172,6 +175,22 @@ test("supports both roots, accented names, exact MIME types and tiny replacement
   await assert.rejects(prepare(file), /AlreadyEmpty/);
   disk.set(file, original());
   assert.deepEqual(await visibleFiles([file]), [file]);
+});
+
+test("overwrite in place and hide only the verified entry in this picker", async () => {
+  const path = "worlds/demo/uploads/map.webp";
+  disk.set(path, new Uint8Array([...placeholder("webp"), ...new Uint8Array(1024)]));
+  const paths = [...disk.keys()];
+  const other = disk.get(file).slice();
+  const ticket = await prepare(path);
+  assert.equal(writes.length, 0);
+  await replace(ticket);
+  assert.deepEqual(writes, [[path, "image/webp"]]);
+  assert.deepEqual([...disk.keys()], paths);
+  assert.deepEqual(disk.get(file), other);
+  assert.equal(disk.get(path).length, 34);
+  assert.deepEqual((await list("worlds/demo/uploads")).files, [path]);
+  assert.deepEqual(await visibleFiles(paths), [file]);
 });
 
 test("never report success for a renamed or ignored upload or server error", async () => {
@@ -301,7 +320,7 @@ test("recheck MIME permissions between review and overwrite", async () => {
 });
 
 test("locate a copied chat link or a relative file path without reading or uploading its contents", async () => {
-  const path = "worlds/test/chat-media/Nota del giorno.pdf";
+  const path = "worlds/test/chat-media/Daily note.pdf";
   disk.set(path, new Uint8Array([1]));
   for (const input of [path, "/table/" + encode(path), "https://test.invalid/table/" + encode(path) + "?v=1#page=2"]) {
     const { folder, match } = await locate(input);

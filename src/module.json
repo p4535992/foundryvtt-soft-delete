@@ -1,8 +1,8 @@
 {
   "id": "foundryvtt-soft-delete",
   "title": "Soft Delete",
-  "description": "A GM-only picker for permanent cleanup of files that Foundry can overwrite in module and world folders. Original content cannot be recovered.",
-  "version": "14.1.0",
+  "description": "Game Masters can reclaim disk space by replacing individual files in module and world folders with tiny placeholders. The original contents are permanently overwritten.",
+  "version": "14.1.1",
   "compatibility": {
     "minimum": "14",
     "verified": "14",
@@ -25,11 +25,6 @@
       "lang": "en",
       "name": "English",
       "path": "lang/en.json"
-    },
-    {
-      "lang": "it",
-      "name": "Italiano",
-      "path": "lang/it.json"
     }
   ],
   "url": "https://github.com/p4535992/foundryvtt-soft-delete",
