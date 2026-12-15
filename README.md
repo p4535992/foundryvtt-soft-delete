@@ -1,6 +1,12 @@
 # Soft Delete
 
-Game Masters can delete or move one or more files from Foundry's File Picker. Both actions leave a one-byte placeholder at the original path.
+Uploading a large map or video by mistake can fill the server's disk. Many Game Masters can upload files through Foundry but have no access to the server's file system to remove them.
+
+> **[Foundry VTT issue #10452 — Delete files from world](https://github.com/foundryvtt/foundryvtt/issues/10452#issuecomment-1964622309)**
+>
+> The Foundry team confirmed that it deliberately left file deletion out of the user interface.
+
+Soft Delete lets Game Masters reclaim space directly from the File Picker without server access or technical expertise. It replaces each selected file's contents with a single byte, keeping the original name and path.
 
 **Back up your files first. Overwrites are permanent.**
 
