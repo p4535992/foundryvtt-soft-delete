@@ -4,6 +4,11 @@
             <button type="button" data-root="modules"><i class="fa-solid fa-cubes" aria-hidden="true"></i>{{localize labels.Modules}}</button>
             <button type="button" data-root="worlds"><i class="fa-solid fa-globe" aria-hidden="true"></i>{{localize labels.Worlds}}</button>
         </div>
+        <div class="sd-jump">
+            <input type="text" class="sd-link" autocomplete="off" spellcheck="false"
+                   aria-label="{{localize labels.Link}}" placeholder="{{localize labels.Link}}" />
+            <button type="button" class="sd-go">{{localize labels.Go}}</button>
+        </div>
         <div class="sd-bar">
             <button type="button" class="sd-back" aria-label="{{localize labels.Up}}" title="{{localize labels.Up}}">
                 <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
@@ -21,7 +26,12 @@
         <h3>{{localize labels.Question}}</h3>
         <bdi class="sd-file" dir="ltr"></bdi>
         <p class="sd-size"></p>
+        <p class="sd-marker" hidden>{{localize labels.Marker}}</p>
         <p>{{localize labels.Warning}}</p>
+        <div class="sd-sensitive" hidden>
+            <label for="soft-delete-filename">{{localize labels.Critical}}</label>
+            <input id="soft-delete-filename" class="sd-filename" type="text" autocomplete="off" spellcheck="false" />
+        </div>
         <div class="sd-buttons">
             <button type="button" class="sd-cancel">{{localize labels.Cancel}}</button>
             <button type="button" class="sd-delete"><i class="fa-solid fa-trash-can" aria-hidden="true"></i>{{localize labels.Delete}}</button>

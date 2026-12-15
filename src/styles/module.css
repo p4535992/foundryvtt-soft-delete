@@ -60,7 +60,18 @@
     & .sd-row i { text-align: center; margin: 0; }
     & .sd-row i:last-child { opacity: 0.7; font-size: 0.85em; }
     & .sd-row:hover, & .sd-row:focus-visible { background: var(--sd-tint); }
-    & .sd-media:hover i:last-child { color: var(--sd-accent); opacity: 1; }
+    & .sd-asset:enabled:hover i:last-child { color: var(--sd-accent); opacity: 1; }
+    & .sd-jump { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
+    & .sd-jump button { padding-inline: 0.85rem; }
+    & .sd-row:disabled { opacity: 0.6; cursor: not-allowed; }
+    & .sd-sensitive, & .sd-marker {
+        padding: 0.6rem;
+        margin: 0;
+        background: var(--sd-tint);
+        border-left: 3px solid var(--sd-accent);
+    }
+    & .sd-filename { margin-top: 0.45rem; }
+    & .sd-delete:disabled { opacity: 0.5; cursor: not-allowed; }
     & .sd-confirm { padding: 0.25rem; }
     & .sd-confirm h3 { margin: 0; }
     & .sd-file {

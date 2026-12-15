@@ -1,5 +1,5 @@
 import { MODULE_ID, translationKey } from "./constants.js";
-import { matchesHeader, media, nameOf, parent, placeholder, safePath } from "./media.js";
+import { fileInfo, matchesHeader, nameOf, needsName, parent, placeholder, ROOTS, safePath } from "./media.js";
 
 function requireCheck(ok, key = "Blocked") {
   if (!ok) throw new Error(game.i18n.localize(translationKey(key)));
@@ -29,11 +29,41 @@ export async function list(folder) {
       (a, b) => a.localeCompare(b, game.i18n.lang, { numeric: true })
     );
   }
+  const files = ROOTS.includes(folder) ? [] : children(result.files, false);
   return {
     folders: children(result.dirs, true),
-    files: children(result.files, false).filter(media),
+    files: files.filter(fileInfo),
+    unsupported: files.filter((path) => !fileInfo(path)),
     writable: result.canUpload !== false,
   };
+}
+
+// A copied chat link is a navigation hint only. Check the original segments
+// before URL normalization, then use a matching directory entry from Foundry.
+export async function locate(input) {
+  requireGM();
+  requireCheck(typeof input === "string");
+  let raw = input.trim().split(/[?#]/, 1)[0].replace(/\/$/, "");
+  const { origin, href } = window.location;
+  if (raw.startsWith(origin + "/")) raw = raw.slice(origin.length);
+  if (raw.startsWith("/")) {
+    for (const root of ROOTS) {
+      const base = new URL(foundry.utils.getRoute(root), href);
+      if (base.origin !== origin || !base.pathname.endsWith("/" + root)) continue;
+      if (raw === base.pathname || raw.startsWith(base.pathname + "/")) {
+        raw = root + raw.slice(base.pathname.length);
+        break;
+      }
+    }
+  }
+  const path = safePath(raw, true);
+  requireCheck(path, "InvalidLink");
+  if (ROOTS.includes(path)) return { folder: path };
+  const folder = parent(path);
+  const listing = await list(folder);
+  if (listing.folders.includes(path)) return { folder: path };
+  requireCheck(listing.files.includes(path) || listing.unsupported.includes(path), "NotFound");
+  return { folder, match: path, listing };
 }
 
 function route(path) {
@@ -57,7 +87,7 @@ function isReplacement(sample, bytes) {
 // Bound the read even when the host ignores Range. Do not follow redirects.
 async function sample(path) {
   requireGM();
-  requireCheck(media(path));
+  requireCheck(fileInfo(path));
   const response = await fetch(route(path), {
     cache: "no-store", mode: "same-origin", redirect: "error", headers: { Range: "bytes=0-4095" },
   });
@@ -102,7 +132,7 @@ export async function visibleFiles(files) {
   requireGM();
   const visible = [];
   for (const path of files) {
-    const info = media(path);
+    const info = fileInfo(path);
     if (!info) continue;
     const key = MODULE_ID + ":" + route(path);
     let known = hidden.has(key);
@@ -122,7 +152,7 @@ export async function visibleFiles(files) {
 const pending = new WeakMap();
 export async function prepare(path) {
   requireGM();
-  const info = media(path);
+  const info = fileInfo(path);
   requireCheck(info);
   const listing = await list(parent(path));
   requireCheck(listing.writable && listing.files.includes(path), "NotWritable");
@@ -130,19 +160,23 @@ export async function prepare(path) {
   requireCheck(matchesHeader(info.format, before.bytes), "WrongFormat");
   const bytes = placeholder(info.format);
   requireCheck(!isReplacement(before, bytes), "AlreadyEmpty");
-  const ticket = Object.freeze({ path, size: before.size, newSize: bytes.length });
+  const ticket = Object.freeze({
+    path, size: before.size, newSize: bytes.length, type: info.type,
+    marker: info.kind === "marker", confirmation: needsName(path) ? nameOf(path) : "",
+  });
   pending.set(ticket, before);
   return ticket;
 }
 
-export async function replace(ticket) {
+export async function replace(ticket, confirmation = "") {
   requireGM();
   const previous = pending.get(ticket);
   requireCheck(previous);
   pending.delete(ticket);
   const { path } = ticket;
-  const info = media(path);
-  requireCheck(info);
+  requireCheck(!needsName(path) || confirmation === nameOf(path), "ConfirmName");
+  const info = fileInfo(path);
+  requireCheck(info && info.type === ticket.type);
   const folder = parent(path);
   const current = await list(folder);
   requireCheck(current.writable && current.files.includes(path), "Changed");
@@ -152,6 +186,7 @@ export async function replace(ticket) {
   const bytes = placeholder(info.format);
   const file = new File([bytes], nameOf(path), { type: info.type });
   requireGM();
+  requireCheck(fileInfo(path)?.type === ticket.type);
   const result = await foundry.applications.apps.FilePicker.upload("data", folder, file, {}, { notify: false });
   requireCheck(result && !result.error && safePath(result.path, true) === path, "UploadError");
   let saved;

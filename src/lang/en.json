@@ -1,6 +1,6 @@
 {
   "foundryvtt-soft-delete": {
-    "Menu": "Media cleanup",
+    "Menu": "File cleanup",
     "Open": "Browse files",
     "Hint": "One file at a time. A tiny replacement stays on disk. The original cannot be recovered.",
     "Modules": "Modules",
@@ -23,8 +23,16 @@
     "Changed": "The file changed or is no longer writable. Refresh before trying again.",
     "UploadError": "Foundry did not confirm the requested path. Check the original before retrying.",
     "VerifyError": "The upload finished but its content could not be verified. Check the file on disk.",
-    "Empty": "No eligible media or folders here.",
+    "Empty": "No files or folders here.",
     "NoResults": "No matching names.",
-    "Done": "File replaced and verified."
+    "Done": "File replaced and verified.",
+    "Link": "Path or local link copied from chat",
+    "Go": "Open",
+    "Critical": "This file may be essential to a module or world. Overwriting it could prevent the package from loading. Type the exact filename to continue.",
+    "ConfirmName": "Type the exact filename, including its extension.",
+    "InvalidLink": "Enter a local path or same-server link inside modules/ or worlds/.",
+    "NotFound": "Foundry did not list this file or directory. Check the path and read permissions.",
+    "Marker": "This format will be replaced by a single byte. It will no longer open as a valid file.",
+    "Unsupported": "Files marked with a lock cannot be overwritten with the current Foundry permissions or file types."
   }
 }

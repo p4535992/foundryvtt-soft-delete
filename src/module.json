@@ -1,8 +1,8 @@
 {
   "id": "foundryvtt-soft-delete",
   "title": "Soft Delete",
-  "description": "Reclaim disk space by replacing individual media files in module and world folders with tiny placeholders. GM only. Originals cannot be recovered.",
-  "version": "14.0.0",
+  "description": "A GM-only picker for permanent cleanup of files that Foundry can overwrite in module and world folders. Original content cannot be recovered.",
+  "version": "14.1.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14",

@@ -1,6 +1,6 @@
 import { MODULE_ID, MODULE_PATH, MODULE_TITLE, translationKey } from "../constants.js";
-import { media, nameOf, parent, ROOTS } from "../media.js";
-import { list, prepare, replace, requireGM, visibleFiles } from "../storage.js";
+import { fileInfo, nameOf, parent, ROOTS } from "../media.js";
+import { list, locate, prepare, replace, requireGM, visibleFiles } from "../storage.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const t = (key) => game.i18n.localize(translationKey(key));
@@ -26,7 +26,10 @@ export class ModuleSettingsApplication extends HandlebarsApplicationMixin(Applic
   async _prepareContext(options) {
     requireGM();
     const context = await super._prepareContext(options);
-    const keys = ["Menu", "Modules", "Worlds", "Up", "Refresh", "Filter", "Hint", "Question", "Warning", "Cancel", "Delete"];
+    const keys = [
+      "Menu", "Modules", "Worlds", "Link", "Go", "Up", "Refresh", "Filter", "Hint",
+      "Question", "Warning", "Critical", "Marker", "Cancel", "Delete",
+    ];
     return { ...context, labels: Object.fromEntries(keys.map((key) => [key, translationKey(key)])) };
   }
 
@@ -40,6 +43,19 @@ export class ModuleSettingsApplication extends HandlebarsApplicationMixin(Applic
     });
     this.#get("back").onclick = () => this.#run(() => this.#load(parent(this.#folder)));
     this.#get("refresh").onclick = () => this.#run(() => this.#load(this.#folder));
+    this.#get("go").onclick = () => this.#run(async () => {
+      const { folder, match, listing } = await locate(this.#get("link").value);
+      await this.#load(folder, match, listing);
+    });
+    this.#get("link").onkeydown = (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.#get("go").click();
+    };
+    this.#get("filename").oninput = () => {
+      this.#get("delete").disabled = this.#get("filename").value !== this.#ticket?.confirmation;
+    };
     this.#get("search").oninput = () => this.#draw();
     this.#get("cancel").onclick = () => this.#cancel();
     this.#get("delete").onclick = () => this.#run(() => this.#commit());
@@ -74,48 +90,59 @@ export class ModuleSettingsApplication extends HandlebarsApplicationMixin(Applic
     }
   }
 
-  async #load(folder) {
+  async #load(folder, match, listing) {
     this.#folder = folder;
     this.#entries = [];
-    this.#get("search").value = "";
+    this.#get("link").value = "";
+    this.#get("search").value = match ? nameOf(match) : "";
     this.#get("path").textContent = folder + "/";
     this.#get("back").disabled = ROOTS.includes(folder);
     this.picker.querySelectorAll("[data-root]").forEach((button) => {
       button.setAttribute("aria-pressed", String(folder.split("/")[0] === button.dataset.root));
     });
     this.#get("list").replaceChildren();
-    const { folders, files, writable } = await list(folder);
+    const { folders, files, unsupported, writable } = listing ?? await list(folder);
     const visible = await visibleFiles(files);
     this.#entries = [
       ...folders.map((path) => ({ path, icon: "folder", folder: true })),
-      ...visible.map((path) => ({ path, icon: media(path).kind, disabled: !writable })),
+      ...visible.map((path) => {
+        const { kind } = fileInfo(path);
+        const icon = ["image", "audio", "video", "pdf"].includes(kind) ? "file-" + kind : "file";
+        return { path, icon, disabled: !writable };
+      }),
+      ...unsupported.map((path) => ({ path, icon: "file", disabled: true, unsupported: true })),
     ];
-    this.#get("note").textContent = t(writable ? "Hint" : "NotWritable");
-    this.#draw();
+    this.#get("note").textContent = t(!writable ? "NotWritable" : unsupported.length ? "Unsupported" : "Hint");
+    this.#draw(match);
+    if (match && files.includes(match) && !visible.includes(match)) throw new Error(t("AlreadyEmpty"));
   }
 
-  #draw() {
+  #draw(exact) {
     const list = this.#get("list");
     const filter = this.#get("search").value.trim().toLowerCase();
     list.replaceChildren();
     for (const entry of this.#entries) {
       const name = nameOf(entry.path);
+      if (exact && entry.path !== exact) continue;
       if (!name.toLowerCase().includes(filter)) continue;
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "sd-row" + (entry.folder ? "" : " sd-media");
+      button.className = "sd-row" + (entry.folder ? "" : " sd-asset");
       button.disabled = !!entry.disabled;
-      button.title = entry.folder ? name : t("Review") + " " + name;
+      const labelKey = entry.unsupported ? "Unsupported" : entry.disabled ? "NotWritable" : "Review";
+      button.title = entry.folder ? name : t(labelKey) + " " + name;
       button.setAttribute("aria-label", button.title);
       const icon = document.createElement("i");
-      icon.className = "fa-solid fa-" + (entry.folder ? "folder" : "file-" + entry.icon);
+      icon.className = "fa-solid fa-" + entry.icon;
       icon.setAttribute("aria-hidden", "true");
       const label = document.createElement("bdi");
       label.textContent = name;
       const action = icon.cloneNode();
-      action.className = "fa-solid fa-" + (entry.folder ? "chevron-right" : "trash-can");
+      action.className = "fa-solid fa-" + (entry.folder ? "chevron-right" : entry.disabled ? "lock" : "trash-can");
       button.append(icon, label, action);
-      button.onclick = () => this.#run(() => entry.folder ? this.#load(entry.path) : this.#review(entry.path));
+      if (!entry.disabled) {
+        button.onclick = () => this.#run(() => entry.folder ? this.#load(entry.path) : this.#review(entry.path));
+      }
       list.append(button);
     }
     if (!list.childElementCount) {
@@ -130,7 +157,12 @@ export class ModuleSettingsApplication extends HandlebarsApplicationMixin(Applic
     this.#ticket = ticket;
     this.#get("file").textContent = ticket.path;
     const size = (n) => n ? n.toLocaleString(game.i18n.lang) + " B" : "?";
-    this.#get("size").textContent = size(ticket.size) + " → " + size(ticket.newSize);
+    this.#get("size").textContent = ticket.type + " · " + size(ticket.size) + " → " + size(ticket.newSize);
+    this.#get("marker").hidden = !ticket.marker;
+    this.#get("sensitive").hidden = !ticket.confirmation;
+    this.#get("filename").value = "";
+    this.#get("filename").placeholder = ticket.confirmation;
+    this.#get("delete").disabled = !!ticket.confirmation;
     this.#get("browse").hidden = true;
     this.#get("confirm").hidden = false;
   }
@@ -145,8 +177,10 @@ export class ModuleSettingsApplication extends HandlebarsApplicationMixin(Applic
   async #commit() {
     const ticket = this.#ticket;
     if (!ticket) return;
+    const name = this.#get("filename").value;
+    if (ticket.confirmation && name !== ticket.confirmation) throw new Error(t("ConfirmName"));
     this.#cancel();
-    await replace(ticket);
+    await replace(ticket, name);
     this.#entries = this.#entries.filter((entry) => entry.path !== ticket.path);
     this.#draw();
     ui.notifications.info(t("Done"));

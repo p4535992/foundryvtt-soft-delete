@@ -1,3 +1,4 @@
+import { documentBytes, documentKind } from "./documents.js";
 import { PLACEHOLDERS } from "./placeholders.js";
 
 export const ROOTS = Object.freeze(["modules", "worlds"]);
@@ -30,23 +31,36 @@ export function nameOf(path) {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
-export function media(path) {
+// The two runtime lists have different meanings. An extension allowed for a
+// new upload may still be ineligible for replacement. Never invent a MIME.
+const aliases = new Map([["jpeg", "jpg"], ["m4v", "mp4"], ["yml", "yaml"]]);
+
+export function fileInfo(path) {
   if (!safePath(path) || path.split("/").length < 3) return null;
-  const ext = nameOf(path).match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase();
-  const format = ext === "jpeg" ? "jpg" : ext === "m4v" ? "mp4" : ext;
-  if (!Object.hasOwn(PLACEHOLDERS, format)) return null;
-  const type = CONST.UPLOADABLE_FILE_EXTENSIONS[ext];
-  if (!/^(image|audio|video)\//.test(type) || !CONST.MEDIA_MIME_TYPES.includes(type)) return null;
-  return { format, type, kind: type.split("/")[0] };
+  const ext = nameOf(path).match(/\.([a-z0-9_-]+)$/i)?.[1].toLowerCase();
+  const types = CONST.UPLOADABLE_FILE_EXTENSIONS;
+  if (!ext || !Object.hasOwn(types, ext)) return null;
+  const type = types[ext];
+  if (typeof type !== "string" || !type || !CONST.MEDIA_MIME_TYPES.includes(type)) return null;
+  const format = aliases.get(ext) ?? ext;
+  const kind = Object.hasOwn(PLACEHOLDERS, format) ? type.split("/")[0] : documentKind(format);
+  return { format, type, kind };
 }
 
 export function placeholder(format) {
+  if (!Object.hasOwn(PLACEHOLDERS, format)) return documentBytes(format);
   return Uint8Array.from(atob(PLACEHOLDERS[format]), (c) => c.charCodeAt(0));
+}
+
+export function needsName(path) {
+  return /^(modules\/[^/]+\/module|worlds\/[^/]+\/world)\.json$/i.test(path)
+    || /^(modules|worlds)\/[^/]+\/(packs|data)\//i.test(path);
 }
 
 // Reject obvious mislabelled files. These checks read a small prefix only.
 // In particular, never inject or display a selected SVG in the settings window.
 export function matchesHeader(format, bytes) {
+  if (!Object.hasOwn(PLACEHOLDERS, format)) return true;
   const magic = String.fromCharCode(...bytes.slice(0, 256));
   switch (format) {
     case "jpg": return magic.startsWith("\xff\xd8\xff");

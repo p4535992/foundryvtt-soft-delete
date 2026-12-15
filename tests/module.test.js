@@ -1,8 +1,8 @@
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { media, safePath, placeholder, matchesHeader } from "../src/scripts/media.js";
-import { list, prepare, replace, visibleFiles } from "../src/scripts/storage.js";
+import { fileInfo, safePath, placeholder, matchesHeader } from "../src/scripts/media.js";
+import { list, locate, prepare, replace, visibleFiles } from "../src/scripts/storage.js";
 import { MODULE_ID, MODULE_VERSION } from "../src/scripts/constants.js";
 
 const types = Object.fromEntries(Object.entries({
@@ -10,7 +10,11 @@ const types = Object.fromEntries(Object.entries({
 }).flatMap(([prefix, formats]) => formats.split(" ").map((f) => [f, prefix + f])));
 Object.assign(types, {
   jpg: "image/jpeg", svg: "image/svg+xml", ogv: "video/ogg", m4v: "video/mp4", mid: "audio/midi",
-  m4a: "audio/mp4", mp3: "audio/mpeg", json: "application/json", pdf: "application/pdf", js: "text/javascript",
+  m4a: "audio/mp4", mp3: "audio/mpeg", json: "application/json", pdf: "application/pdf",
+  txt: "text/plain", md: "text/markdown", csv: "text/csv", tsv: "text/tab-separated-values",
+  xml: "application/xml", yaml: "application/yaml", yml: "application/yaml", ttf: "font/ttf",
+  glb: "model/gltf-binary", gltf: "model/gltf+json", obj: "model/obj", mtl: "model/mtl",
+  fbx: "application/octet-stream", woff2: "font/woff2",
 });
 const gm = { isGM: true, role: 4 };
 const root = "modules/demo/storage";
@@ -98,10 +102,10 @@ test("reject unsafe paths before any browser, upload or request", async () => {
 test("a server listing must belong to this exact folder and contain direct children", async () => {
   picker.browse = async () => ({
     target: root, dirs: [root + "/maps", root + "/../test", "systems/dnd5e", root + "/a/b"],
-    files: [encode(file), file, root + "/a/file.ogg", root + "/data.json", "systems/dnd5e/test.webp",
+    files: [encode(file), file, root + "/a/file.ogg", root + "/data.json", root + "/unknown.xyz", "systems/dnd5e/test.webp",
       "worlds/other/image.png", root + "/%2E%2E/secret.jpg", root + "/..%2fother.png", root + "/a%255Cb.jpg"],
   });
-  assert.deepEqual(await list(root), { folders: [root + "/maps"], files: [file], writable: true });
+  assert.deepEqual(await list(root), { folders: [root + "/maps"], files: [root + "/data.json", file], unsupported: [root + "/unknown.xyz"], writable: true });
   picker.browse = async () => ({ target: "systems/dnd5e", files: [file], dirs: [] });
   await assert.rejects(list(root));
   picker.browse = async () => ({ source: "s3", target: root, files: [file], dirs: [] });
@@ -110,10 +114,10 @@ test("a server listing must belong to this exact folder and contain direct child
   assert.deepEqual(writes, []);
 });
 
-test("requires a real package directory, media allowlist and matching file header", async () => {
+test("requires a package directory, a supported extension and media header where applicable", async () => {
   for (const path of ["worlds/file.png", "modules/file.webm", "modules/demo/storage", root + "/fake.png.js",
-    root + "/module.json", root + "/audio.mp3.exe", root + "/a.pdf", root + "/x.constructor", root + "/a.zip"]) {
-    assert.equal(media(path), null);
+    root + "/not-listed.dat", root + "/audio.mp3.exe", root + "/a.json.bak", root + "/x.constructor", root + "/a.zip"]) {
+    assert.equal(fileInfo(path), null);
     await assert.rejects(prepare(path));
   }
   assert.deepEqual(reads, []);
@@ -152,7 +156,7 @@ test("requires a current selection and permissions, rejects a changed file", asy
 test("supports both roots, accented names, exact MIME types and tiny replacements", async () => {
   for (const [ext, type] of Object.entries(types).filter(([, type]) => /^(audio|video|image)\//.test(type))) {
     const path = "worlds/one/Città delle nubi/Media." + ext;
-    const { format } = media(path);
+    const { format } = fileInfo(path);
     disk.set(path, original(format));
     assert.ok(matchesHeader(format, placeholder(format)), format);
     const ticket = await prepare(path);
@@ -226,5 +230,104 @@ test("reject a rewritten URL aimed at a system, even when it contains an allowed
   foundry.utils.getRoute = (p) => "/systems/test/" + p;
   await assert.rejects(prepare(file), /Blocked/);
   assert.deepEqual(reads, [root]);
+  assert.deepEqual(writes, []);
+});
+
+test("every supported non-media extension uses the exact server MIME and reversible visibility state", async () => {
+  for (const [ext, type] of Object.entries(types).filter(([, type]) => !/^(audio|video|image)\//.test(type))) {
+    const path = "modules/demo/storage/Uploads/Test." + ext.toUpperCase();
+    const bytes = new TextEncoder().encode("a previously existing file");
+    disk.set(path, bytes);
+    const ticket = await prepare(path);
+    assert.equal(ticket.type, type);
+    assert.ok(ticket.newSize > 0 && ticket.newSize <= 4096);
+    await replace(ticket);
+    assert.deepEqual(writes.at(-1), [path, type]);
+    assert.deepEqual(disk.get(path), placeholder(fileInfo(path).format));
+    assert.deepEqual(await visibleFiles([path]), []);
+    disk.set(path, bytes);
+    assert.deepEqual(await visibleFiles([path]), [path]);
+  }
+});
+
+test("data, PDF and 3D replacements have the expected structure", () => {
+  const decode = (format) => new TextDecoder().decode(placeholder(format));
+  assert.deepEqual(JSON.parse(decode("json")), {});
+  assert.equal(decode("xml").trim(), "<empty/>");
+  const pdf = decode("pdf");
+  assert.ok(pdf.startsWith("%PDF-1.4"));
+  assert.equal(pdf.indexOf("xref"), Number(pdf.match(/startxref\n(\d+)/)[1]));
+  const glb = placeholder("glb");
+  assert.equal(new DataView(glb.buffer).getUint32(8, true), glb.length);
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(glb.slice(20))), JSON.parse(decode("gltf")));
+});
+
+test("a future uploadable extension is eligible only when Foundry also allows overwrites", async () => {
+  const path = "worlds/test/custom.new-format";
+  CONST.UPLOADABLE_FILE_EXTENSIONS = { ...types, "new-format": "application/x-test" };
+  disk.set(path, new Uint8Array([5, 6, 7]));
+  assert.equal(fileInfo(path), null);
+  assert.deepEqual((await list("worlds/test")).unsupported, [path]);
+  await assert.rejects(prepare(path), /Blocked/);
+  CONST.MEDIA_MIME_TYPES.push("application/x-test");
+  const ticket = await prepare(path);
+  assert.equal(ticket.marker, true);
+  await replace(ticket);
+  assert.deepEqual(writes, [[path, "application/x-test"]]);
+  assert.deepEqual(disk.get(path), Uint8Array.of(0));
+});
+
+test("package manifests, packs and world data require exact additional confirmation", async () => {
+  for (const path of ["modules/demo/module.json", "worlds/demo/world.json", "modules/demo/packs/test.json",
+    "worlds/demo/data/notes.txt"]) {
+    disk.set(path, new TextEncoder().encode('{"id":"demo"}'));
+    const ticket = await prepare(path);
+    assert.equal(ticket.confirmation, path.split("/").at(-1));
+    const previous = writes.length;
+    await assert.rejects(replace(ticket), /ConfirmName/);
+    await assert.rejects(replace(await prepare(path), "other.json"), /ConfirmName/);
+    assert.equal(writes.length, previous);
+    await replace(await prepare(path), ticket.confirmation);
+    assert.equal(writes.length, previous + 1);
+  }
+  assert.equal((await prepare(file)).confirmation, "");
+});
+
+test("recheck MIME permissions between review and overwrite", async () => {
+  const ticket = await prepare(file);
+  CONST.UPLOADABLE_FILE_EXTENSIONS = { ...types, webp: "text/plain" };
+  await assert.rejects(replace(ticket), /Blocked/);
+  assert.deepEqual(writes, []);
+});
+
+test("locate a copied chat link or a relative file path without reading or uploading its contents", async () => {
+  const path = "worlds/test/chat-media/Nota del giorno.pdf";
+  disk.set(path, new Uint8Array([1]));
+  for (const input of [path, "/table/" + encode(path), "https://test.invalid/table/" + encode(path) + "?v=1#page=2"]) {
+    const { folder, match } = await locate(input);
+    assert.equal(folder, "worlds/test/chat-media");
+    assert.equal(match, path);
+  }
+  assert.equal((await locate(encode(file))).match, file);
+  assert.deepEqual(reads, ["worlds/test/chat-media", "worlds/test/chat-media", "worlds/test/chat-media", root]);
+  assert.deepEqual(writes, []);
+  await assert.rejects(locate("worlds/test/chat-media/missing.pdf"), /NotFound/);
+});
+
+test("locate a listed folder, reject pasted links outside existing scope before browsing", async () => {
+  picker.browse = async (_, target) => {
+    reads.push(target);
+    return { target, files: [], dirs: ["worlds/demo/uploads"] };
+  };
+  assert.deepEqual(await locate("worlds/demo/uploads/"), { folder: "worlds/demo/uploads" });
+  assert.deepEqual(await locate("modules/"), { folder: "modules" });
+  for (const raw of ["systems/demo/file.pdf", "assets/chat/file.txt", "data:application/pdf;base64,abc",
+    "https://outside.invalid/table/" + file, "//outside.invalid/" + file, "https://test.invalid.evil/table/" + file,
+    "https://test.invalid/table/systems/demo/test.pdf", "https://test.invalid/table/worlds/test/../../systems/x.json",
+    "worlds/test/%2E%2E/systems/file.json", "modules/demo/%252E%252E/file.pdf",
+    "modules/demo%2fsystems/file.xml", "worlds/demo/%5C..%5Csystems/test.xml", "worlds//test.pdf"]) {
+    await assert.rejects(locate(raw), /InvalidLink/);
+  }
+  assert.deepEqual(reads, ["worlds/demo"]);
   assert.deepEqual(writes, []);
 });
